@@ -1808,6 +1808,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 					"fluid_temp_begin_f": 80,
 					"fluid_temp_end_f": 100,
 					"sound_level_db": 80,
+					"test_pressure_psi": 2800,
 				}
 			)
 			doc.device_tests[0].update({"as_set": "1500 psi", "result": PASS})
@@ -1824,6 +1825,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			doc.save()
 			self.assertEqual(doc.accumulator_tests[0].result, PASS)
 			self.assertEqual(doc.accumulator_tests[0].instrument, "_T-G1")
+			self.assertEqual(doc.pmg_tests[0].test_pressure_psi, 2800)  # baseline pressure kept
 			self.assertEqual(doc.proof_tests[0].result, FAIL)
 			doc.submit()
 			self.assertEqual(doc.status, "Rejected")

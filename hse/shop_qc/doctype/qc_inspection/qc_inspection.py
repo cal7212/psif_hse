@@ -876,7 +876,9 @@ class QCInspection(Document):
 		for g in self.pmg_tests:
 			if g.result == NA:
 				continue
-			if (flt(g.relief_as_set) or flt(g.compensator_as_set)) and not g.instrument:
+			if (
+				flt(g.relief_as_set) or flt(g.compensator_as_set) or flt(g.test_pressure_psi)
+			) and not g.instrument:
 				errors.append(_("{0}: select the pressure instrument.").format(g.pmg_tag))
 			if flt(g.motor_amps) and not g.amps_instrument:
 				errors.append(_("{0}: select the instrument used for running amps.").format(g.pmg_tag))
@@ -916,7 +918,9 @@ class QCInspection(Document):
 			if not h.particle_counter and h.cleanliness_actual:
 				h.particle_counter = pick(names, types, CLEANLINESS_TYPES)
 		for g in self.pmg_tests:
-			if not g.instrument and (flt(g.relief_as_set) or flt(g.compensator_as_set)):
+			if not g.instrument and (
+				flt(g.relief_as_set) or flt(g.compensator_as_set) or flt(g.test_pressure_psi)
+			):
 				g.instrument = pick(names, types, PRESSURE_TYPES)
 			if not g.amps_instrument and flt(g.motor_amps):
 				g.amps_instrument = pick(names, types, AMPS_TYPES)
