@@ -8,6 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, cstr, flt, now_datetime
 
+from hse.quality_metrics import repair
 from hse.shop_qc import change_control, missing_parts, release, rfd, sub_assemblies
 from hse.shop_qc.multi_unit import (
 	hose_build_name,
@@ -92,7 +93,7 @@ class QCUnit(Document):
 		self.set_repair_shop_job_type()
 		if self.job_type == REPAIR:
 			if not self.rga_number:
-				frappe.throw(_("Enter the RGA Number for a repair."))
+				frappe.throw(_("Enter the RA Number for a repair."))
 		elif not self.trulinx_work_order:
 			frappe.throw(_("Enter the TrulinX Work Order for a new build."))
 		if self.parent_qc_unit:
@@ -125,9 +126,11 @@ class QCUnit(Document):
 		rfd.validate_unit(self)  # QM-144: pre-fills its Change Orders row
 		self.validate_change_orders()
 		release.validate_unit(self)  # QM-400 8.5.1 build package, 8.6 release, 8.5.2 weld trace
+		repair.validate_qc_unit(self)  # link to the Quality and Repair Record for its RA Number
 
 	def on_update(self):
 		missing_parts.on_update_unit(self)
+		repair.on_update_qc_unit(self)
 		if self.flags.change_orders_approved and not self.flags.in_insert:
 			# Approved change orders sent stages back: give each one a new draft inspection.
 			create_draft_inspections(self)
@@ -173,6 +176,7 @@ class QCUnit(Document):
 			frappe.delete_doc("QC Inspection", name)
 		if inspections:
 			frappe.msgprint(_("Deleted QC Inspections: {0}").format(", ".join(inspections)), alert=True)
+		repair.on_trash_qc_unit(self)
 
 	def is_repair_shop(self) -> bool:
 		return bool(self.shop and cint(frappe.db.get_value("Build Shop", self.shop, "is_repair_shop")))

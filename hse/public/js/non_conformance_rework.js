@@ -89,6 +89,8 @@ function hse_rework_print_format(frm) {
 	frm.meta.default_print_format =
 		frm.doc.record_type === "Rework"
 			? "QM-104 Rework Report"
+			: frm.doc.record_type === "Repair"
+			? "Standard"
 			: "QM-104 Non-Conformance Report";
 }
 

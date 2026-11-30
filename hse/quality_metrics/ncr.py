@@ -30,6 +30,7 @@ UNLOCKED_ON_RESOLVE = {
 	"reinspection",
 	"housekeeping_reinspection",
 	"escalated_to",
+	"repair_ncr",
 }
 UNLOCKED_PREFIXES = ("capa_", "scar_", "why_")
 OTHER = "Other"
@@ -58,13 +59,14 @@ SOURCES = (
 
 # ---------------------------------------------------------------- document events
 def validate(doc, method=None):
-	from hse.quality_metrics import rework
+	from hse.quality_metrics import repair, rework
 
 	protect_resolved(doc)  # before anything below fills blanks on an old record
 	check_quality_only_fields(doc)
 	fill_from_origin(doc)
 	set_due_date(doc)
 	rework.validate(doc)
+	repair.validate(doc)  # Repair records: RA Number, intake and their own closure rule
 	validate_log_number(doc, "ncr_no", _("NCR No."))
 	if doc.get("disposition") == OTHER and not cstr(doc.get("disposition_other")).strip():
 		frappe.throw(_("Describe the Other disposition."))
@@ -76,7 +78,11 @@ def validate(doc, method=None):
 		and getdate(doc.approved_date) < getdate(doc.ncr_date)
 	):
 		frappe.throw(_("Approved Date cannot be before the NCR Date."))
-	if doc.status == "Resolved" and (doc.is_new() or doc.has_value_changed("status")):
+	if (
+		doc.status == "Resolved"
+		and (doc.is_new() or doc.has_value_changed("status"))
+		and not repair.is_repair(doc)
+	):
 		validate_closure(doc)
 
 
@@ -101,10 +107,10 @@ def validate_closure(doc) -> None:
 
 
 def is_product_ncr(doc) -> bool:
-	"""An NCR on product or service conformity (QM-400 8.7), as opposed to a Rework record or an
-	equipment / housekeeping finding raised from the OH&S inspections."""
+	"""An NCR on product or service conformity (QM-400 8.7), as opposed to a Rework or Repair
+	record or an equipment / housekeeping finding raised from the OH&S inspections."""
 	return (
-		doc.get("record_type") != "Rework"
+		doc.get("record_type") not in ("Rework", "Repair")
 		and not doc.get("asset_inspection")
 		and not doc.get("housekeeping_inspection")
 		and doc.get("source") not in ("Asset Inspection", "Housekeeping Inspection")
@@ -144,7 +150,7 @@ def product_closure_gaps(doc) -> list[str]:
 
 def set_due_date(doc) -> None:
 	"""Target close date from the severity, unless someone set it."""
-	if doc.get("ncr_due_date") or not doc.get("ncr_date") or doc.get("record_type") == "Rework":
+	if doc.get("ncr_due_date") or not doc.get("ncr_date") or doc.get("record_type") in ("Rework", "Repair"):
 		return
 	doc.ncr_due_date = add_days(doc.ncr_date, DUE_DAYS.get(doc.get("severity"), DEFAULT_DUE_DAYS))
 
@@ -268,6 +274,9 @@ NCR_SOURCE_LINKS = (
 	("Asset Inspection", "non_conformance"),
 	("Housekeeping Inspection", "non_conformance"),
 	("QC Missing Part", "non_conformance"),  # rows on a QC Unit, and the copies on its checks
+	("QC Unit", "repair_record"),  # the QC Unit repair form of a Repair record
+	("Nonconformance Report", "raised_from_repair"),  # NCRs raised from a Repair
+	("Nonconformance Report", "repair_ncr"),  # the Repair an NCR was raised from
 )
 
 

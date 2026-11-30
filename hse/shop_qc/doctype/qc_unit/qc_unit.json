@@ -73,6 +73,7 @@
   "hose_count",
   "tab_repair_eval",
   "section_eval_info",
+  "repair_record",
   "contact_name",
   "quote_number",
   "technician",
@@ -331,7 +332,7 @@
    "fieldname": "rga_number",
    "fieldtype": "Data",
    "in_standard_filter": 1,
-   "label": "RGA Number",
+   "label": "RA Number",
    "mandatory_depends_on": "eval:doc.job_type=='Repair'",
    "search_index": 1
   },
@@ -717,6 +718,14 @@
    "fieldtype": "Section Break",
    "label": "Evaluation Information",
    "description": "Customer, RGA, S.O., W.O., item description, model and serial are on the Details tab."
+  },
+  {
+   "description": "The Repair record holding the customer return intake. Filled in from the RA Number when one Repair record has it.",
+   "fieldname": "repair_record",
+   "fieldtype": "Link",
+   "label": "Quality and Repair Record",
+   "no_copy": 1,
+   "options": "Nonconformance Report"
   },
   {
    "fieldname": "contact_name",
@@ -1946,7 +1955,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit",

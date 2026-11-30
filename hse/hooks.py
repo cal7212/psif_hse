@@ -285,6 +285,7 @@ doctype_js = {
 		"public/js/non_conformance_capa.js",
 		"public/js/non_conformance_rework.js",  # QM-104 Rev. 3: Rework records, escalation, print format
 		"public/js/non_conformance_scar.js",  # QM-134 SCAR on NCR and Rework records
+		"public/js/non_conformance_repair.js",  # Repair records: RA intake and the QC Unit repair form
 		"public/js/training_retraining.js",  # Training Matrix: "Retraining Required" (TRN-700 §4.10)
 	],
 	"Injury_Illness Report": "public/js/training_retraining.js",
@@ -323,7 +324,10 @@ doc_events = {
 		"before_insert": "hse.quality_metrics.ncr.block_legacy_insert",
 	},
 	"Nonconformance Report": {
-		"before_insert": "hse.quality_metrics.rework.before_insert",  # Rework: QA-RW- name series
+		"before_insert": [
+			"hse.quality_metrics.rework.before_insert",  # Rework: QA-RW- name series
+			"hse.quality_metrics.repair.before_insert",  # Repair: QA-RP- name series
+		],
 		"validate": [
 			"hse.quality_metrics.ncr.validate",  # QM-104 NCR fields and closure rules; runs first
 			"hse.quality_metrics.capa.validate",  # QM-128 CAPA numbering, due dates and closure

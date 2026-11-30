@@ -383,10 +383,21 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				frappe.db.delete(child, {"parent": ("in", names)})
 		frappe.db.delete("QC Inspection", {"qc_unit": unit})
 		frappe.db.delete("Nonconformance Report", {"qc_unit": unit})
+		frappe.db.delete("Nonconformance Report", {"repair_qc_unit": unit})
 		frappe.delete_doc("QC Unit", unit, force=1)
 
 	def setUp(self):
-		for unit in (CP_WO, f"{WO}-H", WO, HOSE_WO, "_TEST-HOSE-WO-2", "RGA-_T100", "RGA-_T101"):
+		for unit in (
+			CP_WO,
+			f"{WO}-H",
+			WO,
+			HOSE_WO,
+			"_TEST-HOSE-WO-2",
+			"RGA-_T100",
+			"RGA-_T101",
+			"RGA-_T102",
+			"RGA-_T103",
+		):
 			self.clear_unit(unit)
 		frappe.get_doc(
 			{
@@ -1091,6 +1102,102 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		self.assertEqual(unit.parts_sell_price, unit.parts_cost_total)
 		unit.parts_margin_pct = 100
 		self.assertRaises(frappe.ValidationError, unit.save)
+
+	def test_repair_record_opens_qc_unit_repair_form(self):
+		from hse.quality_metrics.repair import make_qc_unit_repair, raise_ncr
+
+		frappe.db.delete("Nonconformance Report", {"ra_number": ("in", ("_T102", "_T103"))})
+		rec = frappe.get_doc(
+			{
+				"doctype": "Nonconformance Report",
+				"subject": "_T repair intake",
+				"record_type": "Repair",
+				"ra_number": " _t102 ",
+				"repair_shop": REPAIR_SHOP,
+				"repair_model": "MOTOR-2",
+				"repair_reported_problem": "Shaft seal leaks",
+			}
+		).insert()
+		self.assertTrue(rec.name.startswith("QA-RP-"))
+		self.assertEqual(rec.ra_number, "_T102")
+		self.assertEqual(rec.repair_product_type, "Component")
+		self.assertFalse(rec.ncr_due_date)  # no NCR target close date on a repair
+		with self.assertRaises(frappe.ValidationError):
+			frappe.get_doc(
+				{
+					"doctype": "Nonconformance Report",
+					"subject": "_T duplicate RA",
+					"record_type": "Repair",
+					"ra_number": "_T102",
+					"repair_model": "MOTOR-2",
+				}
+			).insert()
+
+		unit = make_qc_unit_repair(rec.name)
+		self.assertEqual(unit, "RGA-_T102")
+		values = frappe.db.get_value(
+			"QC Unit",
+			unit,
+			["job_type", "repair_record", "model", "reported_problem", "status"],
+			as_dict=True,
+		)
+		self.assertEqual(
+			(values.job_type, values.repair_record, values.model, values.reported_problem),
+			("Repair", rec.name, "MOTOR-2", "Shaft seal leaks"),
+		)
+		self.assertNotEqual(values.status, "QC Hold")  # a repair intake is not an open NCR
+		rec.reload()
+		self.assertEqual(rec.repair_qc_unit, unit)
+		self.assertEqual(make_qc_unit_repair(rec.name), unit)  # opens the same form again
+
+		rec.status = "Resolved"
+		with self.assertRaises(frappe.ValidationError):
+			rec.save()  # the unit is not released yet
+		frappe.db.set_value("QC Unit", unit, "status", "Released")
+		rec.reload()
+		rec.status = "Resolved"
+		rec.save()
+		self.assertEqual(rec.status, "Resolved")
+
+		# A repair QC Unit entered by hand links to the repair record for its RA Number.
+		rec2 = frappe.get_doc(
+			{
+				"doctype": "Nonconformance Report",
+				"subject": "_T repair intake 2",
+				"record_type": "Repair",
+				"ra_number": "_T103",
+				"repair_model": "PUMP-1",
+			}
+		).insert()
+		unit2 = frappe.get_doc(
+			{
+				"doctype": "QC Unit",
+				"shop": REPAIR_SHOP,
+				"product_type": "Component",
+				"job_type": "Repair",
+				"rga_number": "_t103",
+				"model": "PUMP-1",
+				"company": self.company,
+			}
+		).insert()
+		self.assertEqual(unit2.repair_record, rec2.name)
+		self.assertEqual(
+			frappe.db.get_value("Nonconformance Report", rec2.name, "repair_qc_unit"), unit2.name
+		)
+
+		# The repair finds a nonconformance: a linked NCR puts the repair unit on QC Hold and
+		# the repair stays open.
+		ncr = raise_ncr(rec2.name, "Customer", "Pump bearing failed from a build defect")
+		nc = frappe.get_doc("Nonconformance Report", ncr)
+		self.assertEqual(
+			(nc.record_type, nc.raised_from_repair, nc.qc_unit, nc.ra_number, nc.source),
+			("NCR", rec2.name, unit2.name, "_T103", "Customer"),
+		)
+		self.assertIn("Pump bearing failed", nc.details)
+		self.assertTrue(nc.ncr_due_date)
+		rec2.reload()
+		self.assertEqual((rec2.repair_ncr, rec2.status), (ncr, "Open"))
+		self.assertEqual(frappe.db.get_value("QC Unit", unit2.name, "status"), "QC Hold")
 
 	def test_expired_instrument_blocks_submit(self):
 		self.make("_T Assembly")

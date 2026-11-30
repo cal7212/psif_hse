@@ -335,6 +335,9 @@
 					links: [
 						L(__("Rework"), "Nonconformance Report", { record_type: "Rework" }),
 						L(__("NCRs"), "Nonconformance Report", { record_type: "NCR" }),
+						L(__("Repair records"), "Nonconformance Report", {
+							record_type: "Repair",
+						}),
 						L(__("CAPAs"), "Nonconformance Report", { capa_required: 1 }),
 						L(__("SCARs"), "Nonconformance Report", { scar_required: 1 }),
 					],

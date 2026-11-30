@@ -214,8 +214,9 @@ def repair_failure_causes(start, end):
 
 
 # ---------------------------------------------------------------- Nonconformance Report
-# QM-104 Rev. 3: the NCR metrics count formal NCRs only; Rework is counted separately.
-NOT_REWORK = {"record_type": ["!=", "Rework"]}
+# QM-104 Rev. 3: the NCR metrics count formal NCRs only; Rework is counted separately and
+# Repair records (customer returns received for repair) are not nonconformances.
+NOT_REWORK = {"record_type": ["not in", ["Rework", "Repair"]]}
 
 
 def rework_opened(start, end):

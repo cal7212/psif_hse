@@ -17,7 +17,9 @@
   "resolved_on",
   "reopen_reason",
   "record_type",
+  "ra_number",
   "escalated_from",
+  "raised_from_repair",
   "ncr_criteria_section",
   "crit_scrap",
   "crit_cannot_rework",
@@ -119,6 +121,36 @@
   "rw_approved_by",
   "rw_approved_date",
   "escalated_to",
+  "repair_tab",
+  "repair_intake_section",
+  "repair_received_date",
+  "repair_customer",
+  "repair_customer_name",
+  "repair_contact_name",
+  "repair_customer_po",
+  "repair_trulinx_work_order",
+  "repair_intake_column",
+  "repair_shop",
+  "repair_product_type",
+  "repair_model",
+  "repair_serial_no",
+  "repair_manufacturer",
+  "repair_customer_item_no",
+  "repair_problem_section",
+  "repair_reported_problem",
+  "repair_problem_column",
+  "repair_warranty_status",
+  "repair_as_received_photo",
+  "repair_qc_section",
+  "repair_open_qc_unit",
+  "repair_qc_column",
+  "repair_qc_unit",
+  "repair_qc_status",
+  "repair_disposition",
+  "repair_ncr_section",
+  "repair_raise_ncr",
+  "repair_ncr_column",
+  "repair_ncr",
   "capa_tab",
   "capa_required",
   "capa_header_section",
@@ -272,14 +304,23 @@
   {
    "bold": 1,
    "default": "NCR",
-   "description": "NCR or Rework, per the QM-104 in-house NCR criteria.",
+   "description": "NCR or Rework per the QM-104 in-house NCR criteria; Repair for a customer return (RA) received for repair.",
    "fieldname": "record_type",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Record Type",
-   "options": "NCR\nRework",
+   "options": "NCR\nRework\nRepair",
    "set_only_once": 1
+  },
+  {
+   "description": "Return Authorization (RA / RGA) number for a customer return. Required for a Repair; the QC Unit repair form is named from it.",
+   "fieldname": "ra_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "RA Number",
+   "mandatory_depends_on": "eval:doc.record_type=='Repair'"
   },
   {
    "depends_on": "eval:doc.escalated_from",
@@ -291,7 +332,16 @@
    "read_only": 1
   },
   {
-   "depends_on": "eval:doc.record_type!='Rework'",
+   "depends_on": "eval:doc.raised_from_repair",
+   "fieldname": "raised_from_repair",
+   "fieldtype": "Link",
+   "label": "Raised From Repair",
+   "no_copy": 1,
+   "options": "Nonconformance Report",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:!['Rework','Repair'].includes(doc.record_type)",
    "description": "Any one applies: formal NCR (Red QC Hold/Quarantine Tag). None applies: Rework (Yellow QC Rework Tag); it is not an NCR. Work stops until either is resolved.",
    "fieldname": "ncr_criteria_section",
    "fieldtype": "Section Break",
@@ -326,7 +376,7 @@
    "no_copy": 1
   },
   {
-   "depends_on": "eval:doc.record_type!='Rework'",
+   "depends_on": "eval:!['Rework','Repair'].includes(doc.record_type)",
    "fieldname": "ncr_section",
    "fieldtype": "Section Break",
    "label": "NCR Information"
@@ -411,7 +461,8 @@
   {
    "fieldname": "asset_inspection_section",
    "fieldtype": "Section Break",
-   "label": "Inspection Follow-up"
+   "label": "Inspection Follow-up",
+   "depends_on": "eval:doc.record_type!='Repair'"
   },
   {
    "fieldname": "asset",
@@ -454,7 +505,7 @@
    "label": "Interim Control"
   },
   {
-   "depends_on": "eval:doc.record_type!='Rework'",
+   "depends_on": "eval:!['Rework','Repair'].includes(doc.record_type)",
    "fieldname": "section_break_4",
    "fieldtype": "Section Break"
   },
@@ -479,7 +530,7 @@
    "label": "Preventive Action"
   },
   {
-   "depends_on": "eval:doc.record_type!='Rework'",
+   "depends_on": "eval:!['Rework','Repair'].includes(doc.record_type)",
    "description": "To be completed by management or QA.",
    "fieldname": "ncr_disposition_section",
    "fieldtype": "Section Break",
@@ -545,12 +596,12 @@
    "fieldname": "customer_concession",
    "fieldtype": "Attach",
    "label": "Customer Concession",
-   "mandatory_depends_on": "eval:['Use As-Is','Repair'].includes(doc.disposition) && doc.record_type!='Rework' && !doc.asset_inspection && !doc.housekeeping_inspection"
+   "mandatory_depends_on": "eval:['Use As-Is','Repair'].includes(doc.disposition) && !['Rework','Repair'].includes(doc.record_type) && !doc.asset_inspection && !doc.housekeeping_inspection"
   },
   {
    "collapsible": 1,
    "collapsible_depends_on": "eval:doc.source=='Customer' || doc.crit_customer_safety",
-   "depends_on": "eval:doc.record_type!='Rework'",
+   "depends_on": "eval:!['Rework','Repair'].includes(doc.record_type)",
    "fieldname": "customer_contact_section",
    "fieldtype": "Section Break",
    "label": "Customer Notification and Complaint (QM-400 8.7.1 c, 9.1.2)"
@@ -596,7 +647,7 @@
    "options": "\nEmail\nPhone\nIn Person\nLetter\nOther"
   },
   {
-   "depends_on": "eval:doc.record_type!='Rework'",
+   "depends_on": "eval:!['Rework','Repair'].includes(doc.record_type)",
    "fieldname": "ncr_verification_section",
    "fieldtype": "Section Break",
    "label": "Verification of Correction"
@@ -902,6 +953,179 @@
    "fieldname": "escalated_to",
    "fieldtype": "Link",
    "label": "Escalated to NCR",
+   "no_copy": 1,
+   "options": "Nonconformance Report",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.record_type=='Repair'",
+   "fieldname": "repair_tab",
+   "fieldtype": "Tab Break",
+   "label": "Repair"
+  },
+  {
+   "fieldname": "repair_intake_section",
+   "fieldtype": "Section Break",
+   "label": "Repair Intake"
+  },
+  {
+   "fieldname": "repair_received_date",
+   "fieldtype": "Date",
+   "label": "Received Date"
+  },
+  {
+   "fieldname": "repair_customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "Customer"
+  },
+  {
+   "fetch_from": "repair_customer.customer_name",
+   "fetch_if_empty": 1,
+   "fieldname": "repair_customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name"
+  },
+  {
+   "fieldname": "repair_contact_name",
+   "fieldtype": "Data",
+   "label": "Contact Name"
+  },
+  {
+   "fieldname": "repair_customer_po",
+   "fieldtype": "Data",
+   "label": "Customer PO"
+  },
+  {
+   "fieldname": "repair_trulinx_work_order",
+   "fieldtype": "Data",
+   "label": "TrulinX Work Order"
+  },
+  {
+   "fieldname": "repair_intake_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Leave blank to use the Repair shop.",
+   "fieldname": "repair_shop",
+   "fieldtype": "Link",
+   "label": "Repair Shop",
+   "options": "Build Shop"
+  },
+  {
+   "fieldname": "repair_product_type",
+   "fieldtype": "Select",
+   "label": "Product Type",
+   "options": "Power Unit\nManifold\nValve Stand\nHose Assembly\nComponent\nOther"
+  },
+  {
+   "fieldname": "repair_model",
+   "fieldtype": "Data",
+   "label": "Model / Part No.",
+   "mandatory_depends_on": "eval:doc.record_type=='Repair'"
+  },
+  {
+   "fieldname": "repair_serial_no",
+   "fieldtype": "Data",
+   "label": "Serial No"
+  },
+  {
+   "fieldname": "repair_manufacturer",
+   "fieldtype": "Data",
+   "label": "Manufacturer"
+  },
+  {
+   "fieldname": "repair_customer_item_no",
+   "fieldtype": "Data",
+   "label": "Customer Item #"
+  },
+  {
+   "fieldname": "repair_problem_section",
+   "fieldtype": "Section Break",
+   "label": "Reported Problem"
+  },
+  {
+   "fieldname": "repair_reported_problem",
+   "fieldtype": "Small Text",
+   "label": "Customer Reported Problem"
+  },
+  {
+   "fieldname": "repair_problem_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "repair_warranty_status",
+   "fieldtype": "Select",
+   "label": "Warranty Status",
+   "options": "\nWarranty\nBillable\nGoodwill\nUnder Review"
+  },
+  {
+   "fieldname": "repair_as_received_photo",
+   "fieldtype": "Attach Image",
+   "label": "As-Received Photo"
+  },
+  {
+   "description": "The evaluation, repair parts, labor, costing and QC stages are recorded on the QC Unit. The button creates it from this intake the first time, then opens it.",
+   "fieldname": "repair_qc_section",
+   "fieldtype": "Section Break",
+   "label": "QC Unit Repair Form"
+  },
+  {
+   "fieldname": "repair_open_qc_unit",
+   "fieldtype": "Button",
+   "label": "Open QC Unit Repair Form"
+  },
+  {
+   "fieldname": "repair_qc_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "repair_qc_unit",
+   "fieldtype": "Link",
+   "label": "QC Unit (Repair)",
+   "no_copy": 1,
+   "options": "QC Unit",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.repair_qc_unit",
+   "fetch_from": "repair_qc_unit.status",
+   "fieldname": "repair_qc_status",
+   "fieldtype": "Data",
+   "label": "QC Status",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.repair_qc_unit",
+   "fetch_from": "repair_qc_unit.disposition",
+   "fieldname": "repair_disposition",
+   "fieldtype": "Data",
+   "label": "Repair Disposition",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "When the repair finds a nonconformance (a PSIF build or workmanship defect, a customer complaint, a supplier part failure), raise an NCR. It links back here and puts the repair QC Unit on QC Hold until resolved; this repair stays open.",
+   "fieldname": "repair_ncr_section",
+   "fieldtype": "Section Break",
+   "label": "Nonconformance"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal && doc.status=='Open'",
+   "fieldname": "repair_raise_ncr",
+   "fieldtype": "Button",
+   "label": "Raise NCR"
+  },
+  {
+   "fieldname": "repair_ncr_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The latest NCR raised from this repair; View lists them all.",
+   "fieldname": "repair_ncr",
+   "fieldtype": "Link",
+   "label": "NCR",
    "no_copy": 1,
    "options": "Nonconformance Report",
    "read_only": 1
@@ -1455,7 +1679,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Quality Metrics",
  "name": "Nonconformance Report",
@@ -1494,7 +1718,7 @@
   }
  ],
  "row_format": "Dynamic",
- "search_fields": "subject,ncr_no,rework_no,capa_no,scar_no",
+ "search_fields": "subject,ncr_no,rework_no,capa_no,scar_no,ra_number",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

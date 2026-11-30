@@ -159,11 +159,11 @@
 				},
 				{
 					key: "repair",
-					label: __("Repair evaluation"),
-					hint: __("Receive an RGA unit"),
+					label: __("Receive a repair"),
+					hint: __("Log the RA, then open the QC Unit repair form"),
 					icon: "wrench",
-					show: can("QC Unit"),
-					run: () => frappe.new_doc("QC Unit", { job_type: "Repair" }),
+					show: can("Nonconformance Report"),
+					run: () => frappe.new_doc("Nonconformance Report", { record_type: "Repair" }),
 				},
 				{
 					key: "status",
@@ -220,6 +220,9 @@
 					links: [
 						L(__("Rework"), "Nonconformance Report", { record_type: "Rework" }),
 						L(__("NCRs"), "Nonconformance Report", { record_type: "NCR" }),
+						L(__("Repair records"), "Nonconformance Report", {
+							record_type: "Repair",
+						}),
 						L(__("CAPAs"), "Nonconformance Report", { capa_required: 1 }),
 						L(__("SCARs"), "Nonconformance Report", { scar_required: 1 }),
 						L(__("Quality Actions"), "Quality Action"),

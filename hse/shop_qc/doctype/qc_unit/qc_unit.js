@@ -188,6 +188,9 @@ frappe.ui.form.on("QC Unit", {
 			frm.set_query(link, () => ({ filters: { category, disabled: 0 } }));
 		}
 		frm.set_query("failure_cause", () => ({ filters: { disabled: 0 } }));
+		frm.set_query("repair_record", () => ({
+			filters: { record_type: "Repair", status: ["!=", "Cancelled"] },
+		}));
 		frm.set_query("shop", () => ({ filters: { disabled: 0 } }));
 	},
 
@@ -228,6 +231,13 @@ frappe.ui.form.on("QC Unit", {
 			);
 		}
 		hse_release_confirmation_buttons(frm);
+		if (frm.doc.repair_record) {
+			frm.add_custom_button(
+				__("Quality and Repair Record"),
+				() => frappe.set_route("Form", "Nonconformance Report", frm.doc.repair_record),
+				__("View")
+			);
+		}
 		if (frm.doc.sync_source === "TrulinX") {
 			frm.set_intro(
 				__(

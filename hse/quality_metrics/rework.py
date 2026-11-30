@@ -26,7 +26,8 @@ from frappe.utils import cstr, now_datetime, nowdate
 
 NCR = "NCR"
 REWORK = "Rework"
-RECORD_TYPES = (NCR, REWORK)
+REPAIR = "Repair"
+RECORD_TYPES = (NCR, REWORK, REPAIR)
 REWORK_SERIES = "QA-RW-.#####"
 REWORK_PRINT_FORMAT = "QM-104 Rework Report"
 
