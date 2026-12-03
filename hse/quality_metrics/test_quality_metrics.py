@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.utils import now_datetime
+from frappe.utils import getdate, now_datetime
 
 from hse.quality_metrics.metrics import (
 	AT_LEAST,
@@ -23,6 +23,12 @@ from hse.quality_metrics.metrics import (
 from hse.testing_fixtures import ensure_company, ensure_gender
 
 PROC = "_Test Quality Metrics Procedure"
+CAPA_ACTION = {
+	"title": "Add torque step",
+	"action_type": "Corrective Action",
+	"assigned_to": "Administrator",
+	"date_done": "2026-10-18",
+}
 GOAL = "_Test NC Metrics Goal"
 
 
@@ -254,6 +260,10 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 		)
 		nc.save()
 		self.assertTrue(nc.capa_no.startswith("_T-CAPA-"))
+		auto = self.make_nc(severity="Low")
+		auto.capa_required = 1
+		auto.save()  # a blank CAPA # is assigned
+		self.assertRegex(auto.capa_no, rf"^CAPA-{getdate(auto.capa_initiated_date).year}-\d{{3}}$")
 		# log numbers are unique across NCRs
 		other.reload()
 		other.update({"capa_required": 1, "capa_no": nc.capa_no})
@@ -297,7 +307,7 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"capa_status": "Closed",
 				"why_1": "Lug not torqued",
 				"why_2": "Torque step missing from traveler",
-				"capa_corrective_action": "<p>Add torque step</p>",
+				"capa_actions": [dict(CAPA_ACTION)],
 				"capa_quality_verification": "Not Effective",
 				"capa_verified_by": self.employee,
 				"capa_verification_date": add_days("2026-10-01", 20),
@@ -311,7 +321,7 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"capa_status": "Closed",
 				"why_1": "Lug not torqued",
 				"why_2": "Torque step missing from traveler",
-				"capa_corrective_action": "<p>Add torque step</p>",
+				"capa_actions": [dict(CAPA_ACTION)],
 				"capa_quality_verification": "Effective",
 				"capa_verified_by": self.employee,
 				"capa_verification_date": add_days("2026-10-01", 20),
@@ -325,13 +335,13 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"capa_status",
 				"why_1",
 				"why_2",
-				"capa_corrective_action",
 				"capa_quality_verification",
 				"capa_verified_by",
 				"capa_verification_date",
 				"capa_closed_by",
 			)
 		}
+		closing["capa_actions"] = [dict(CAPA_ACTION)]
 		nc.reload()
 		nc.update(closing)
 		nc.update({"capa_containment_done": "2026-10-05", "capa_correction_done": "2026-10-18"})
@@ -455,23 +465,28 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 		nc = self.make_nc(severity="Low")
 		nc.update({"lot_qty": 10, "reject_qty": 3, "drawing_no": "D-100 Rev B", "details": "Burr on bore"})
 		nc.scar_required = 1
-		self.assertRaises(frappe.ValidationError, nc.save)  # SCAR Number is typed in from the log
-		nc.reload()
-		scar_no = f"_T-SCAR-{frappe.generate_hash(length=6)}"
-		nc.update({"lot_qty": 10, "reject_qty": 3, "drawing_no": "D-100 Rev B", "details": "Burr on bore"})
-		nc.update({"scar_required": 1, "scar_no": f"  {scar_no} "})
 		self.assertRaises(frappe.ValidationError, nc.save)  # supplier name required
 		nc.reload()
 		nc.update({"lot_qty": 10, "reject_qty": 3, "drawing_no": "D-100 Rev B", "details": "Burr on bore"})
-		nc.update({"scar_required": 1, "scar_no": f"  {scar_no} ", "scar_supplier_name": "_Test Supplier Co"})
+		nc.update({"scar_required": 1, "scar_supplier_name": "_Test Supplier Co"})
 		nc.save()
-		self.assertEqual(nc.scar_no, scar_no)
+		year = getdate(nc.scar_issued_date).year
+		self.assertRegex(nc.scar_no, rf"^SCAR-{year}-\d{{3}}$")  # numbered on save
+		scar_no = nc.scar_no
 		self.assertEqual(nc.scar_status, "Issued")
 		self.assertTrue(nc.scar_issued_date)
 		self.assertEqual(nc.scar_qty_received, 10)
 		self.assertEqual(nc.scar_qty_rejected, 3)
 		self.assertEqual(nc.scar_drawing_rev, "D-100 Rev B")
 		self.assertIn("Burr on bore", nc.scar_discrepancy)
+
+		nxt = self.make_nc(severity="Low")
+		nxt.update({"scar_required": 1, "scar_supplier_name": "_Test Supplier Co"})
+		nxt.save()
+		self.assertEqual(int(nxt.scar_no[-3:]), int(scar_no[-3:]) + 1)  # next in the sequence
+		nxt.scar_type = "Preventive (SPAR)"
+		nxt.save()
+		self.assertRegex(nxt.scar_no, rf"^SPAR-{year}-\d{{3}}$")  # SPARs have their own sequence
 
 		other = self.make_nc(severity="Low")
 		other.update({"scar_required": 1, "scar_no": scar_no, "scar_supplier_name": "_Test Supplier Co"})
@@ -493,24 +508,78 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 
 		nc.scar_status = "Approved"
 		self.assertRaises(frappe.ValidationError, nc.save)  # supplier response incomplete
+		approval = {
+			"scar_status": "Approved",
+			"scar_analysis_method": "5 Whys",
+			"scar_root_cause": "Worn deburr tool",
+			"scar_containment": "Verified Complete",
+			"scar_containment_actions": "3 pcs quarantined at receiving and returned",
+			"scar_return": 1,
+			"scar_approved_by": self.employee,
+		}
+		nc.reload()
+		nc.update({**approval, "scar_actions": [{"title": "Tool life limit added"}]})
+		self.assertRaises(frappe.ValidationError, nc.save)  # the action has no Person Responsible
+		nc.reload()
+		nc.update({**approval, "scar_analysis_method": "FMEA"})
+		self.assertRaises(frappe.ValidationError, nc.save)  # FMEA is a SPAR (risk) method
 		nc.reload()
 		nc.update(
 			{
-				"scar_status": "Approved",
-				"scar_root_cause": "Worn deburr tool",
-				"scar_containment": "Verified Complete",
-				"scar_corrective_action": "Tool life limit added",
-				"scar_approved_by": self.employee,
+				**approval,
+				"scar_actions": [
+					{"title": "Tool life limit added", "responsible_party": "J. Supplier"},
+					{"title": "Deburr check added to final inspection", "responsible_party": "QA Lead"},
+				],
 			}
 		)
 		nc.save()
+		self.assertEqual(nc.scar_type, "Corrective (SCAR)")
+		self.assertEqual([a.action_type for a in nc.scar_actions], ["Corrective Action"] * 2)
 		self.assertTrue(nc.scar_approved_date)
 		self.assertTrue(nc.scar_response_received)
 
 		html = frappe.get_print("Nonconformance Report", nc.name, print_format="QM-134 SCAR Report")
 		self.assertIn(scar_no, html)
 		self.assertIn("_Test Supplier Co", html)
-		self.assertIn("Supplier Corrective Action Report", html)
+		self.assertIn("Supplier Corrective / Preventive Action Report", html)
+		self.assertIn("Deburr check added to final inspection", html)
+		self.assertIn("Returned to Supplier", html)
+
+	def test_spar_has_no_containment_and_uses_risk_analysis(self):
+		nc = self.make_nc(severity="Low")
+		nc.update({"lot_qty": 10, "reject_qty": 3, "details": "Supplier scrap rate trending up"})
+		nc.update(
+			{
+				"scar_required": 1,
+				"scar_type": "Preventive (SPAR)",
+				"scar_no": f"_T-SPAR-{frappe.generate_hash(length=6)}",
+				"scar_supplier_name": "_Test Supplier Co",
+				"scar_containment": "Verified Complete",
+				"scar_quarantine": 1,
+			}
+		)
+		nc.save()
+		self.assertEqual(nc.scar_containment, "N/A")  # no nonconforming product yet
+		self.assertFalse(nc.scar_quarantine)
+		self.assertFalse(nc.scar_qty_rejected)
+		nc.update({"scar_analysis_method": "5 Whys"})
+		self.assertRaises(frappe.ValidationError, nc.save)  # root cause methods are for a SCAR
+		nc.reload()
+		nc.update(
+			{
+				"scar_status": "Approved",
+				"scar_analysis_method": "Process Capability Review",
+				"scar_root_cause": "Cpk 0.9 on bore diameter",
+				"scar_actions": [{"title": "Add SPC to bore op", "responsible_party": "Supplier QE"}],
+				"scar_approved_by": self.employee,
+			}
+		)
+		nc.save()
+		self.assertEqual(nc.scar_actions[0].action_type, "Preventive Action")
+		html = frappe.get_print("Nonconformance Report", nc.name, print_format="QM-134 SCAR Report")
+		self.assertIn("no nonconforming product exists yet", html)
+		self.assertIn("Add SPC to bore op", html)
 
 	def test_legacy_non_conformance_is_moved_and_blocked(self):
 		from hse.patches.move_non_conformance_to_nonconformance_report import execute

@@ -191,8 +191,7 @@
   "capa_root_cause",
   "capa_human_factor",
   "capa_action_section",
-  "capa_corrective_action",
-  "capa_preventive_action",
+  "capa_actions",
   "capa_verification_section",
   "capa_quality_verification",
   "capa_verified_by",
@@ -208,9 +207,10 @@
   "scar_tab",
   "scar_required",
   "scar_header_section",
+  "scar_type",
   "scar_no",
   "scar_status",
-  "scar_supplier",
+  "scar_approved_supplier",
   "scar_supplier_name",
   "scar_po_no",
   "scar_po_line",
@@ -226,15 +226,24 @@
   "scar_drawing_rev",
   "scar_discrepancy_section",
   "scar_discrepancy",
-  "scar_supplier_section",
-  "scar_root_cause",
+  "scar_containment_section",
   "scar_containment",
-  "scar_corrective_action",
-  "scar_assignee",
+  "scar_quarantine",
+  "scar_sort",
+  "scar_return",
+  "scar_rework",
+  "scar_containment_column",
+  "scar_containment_actions",
+  "scar_supplier_section",
+  "scar_analysis_method",
+  "scar_analysis_other",
   "scar_supplier_column",
-  "scar_assignee_date",
   "scar_response_received",
   "scar_supplier_response",
+  "scar_analysis_section",
+  "scar_root_cause",
+  "scar_actions_section",
+  "scar_actions",
   "scar_qa_section",
   "scar_poc",
   "scar_rejection_reason",
@@ -1149,12 +1158,11 @@
    "label": "CAPA Report"
   },
   {
-   "description": "Number from the internal CAPA log.",
+   "description": "Leave blank: assigned on save as CAPA-YYYY-NNN, by the year initiated.",
    "fieldname": "capa_no",
    "fieldtype": "Data",
    "in_standard_filter": 1,
    "label": "CAPA #",
-   "mandatory_depends_on": "eval:doc.capa_required",
    "no_copy": 1,
    "search_index": 1
   },
@@ -1374,19 +1382,14 @@
    "depends_on": "eval:doc.capa_required",
    "fieldname": "capa_action_section",
    "fieldtype": "Section Break",
-   "label": "Corrective and Preventive Action"
+   "label": "Corrective and Preventive Actions"
   },
   {
-   "description": "Action that eliminates the root cause. The NCR Correction is the immediate fix.",
-   "fieldname": "capa_corrective_action",
-   "fieldtype": "Text Editor",
-   "label": "Corrective Action"
-  },
-  {
-   "description": "Filled from the NCR Preventive Action when blank.",
-   "fieldname": "capa_preventive_action",
-   "fieldtype": "Text Editor",
-   "label": "Preventive Action"
+   "description": "One row per action: what will be done, who is responsible, when it is due and when it was completed and verified. Type tells corrective from preventive actions. Closing the CAPA needs at least one Corrective Action and every action completed.",
+   "fieldname": "capa_actions",
+   "fieldtype": "Table",
+   "label": "Corrective and Preventive Actions",
+   "options": "Incident Corrective Action"
   },
   {
    "depends_on": "eval:doc.capa_required",
@@ -1461,27 +1464,38 @@
   {
    "fieldname": "scar_tab",
    "fieldtype": "Tab Break",
-   "label": "SCAR"
+   "label": "SCAR / SPAR"
   },
   {
-   "description": "QM-134: the supplier caused or contributed to the nonconformance. Issue a Supplier Corrective Action Report.",
+   "description": "QM-134: issue a Supplier Corrective Action Report (SCAR) when the supplier caused or contributed to a nonconformance, or a Supplier Preventive Action Report (SPAR) for a potential one (trend, risk, survey or audit finding).",
    "fieldname": "scar_required",
    "fieldtype": "Check",
-   "label": "SCAR Required"
+   "label": "SCAR / SPAR Required"
   },
   {
    "depends_on": "eval:doc.scar_required",
    "fieldname": "scar_header_section",
    "fieldtype": "Section Break",
-   "label": "QM-134 Supplier Corrective Action Report"
+   "label": "QM-134 Supplier Corrective / Preventive Action Report"
   },
   {
-   "description": "From the internal SCAR log.",
+   "bold": 1,
+   "default": "Corrective (SCAR)",
+   "description": "Corrective: the supplier's product or process has already failed. Preventive: the failure has not happened yet; containment is N/A and the analysis is a risk or trend analysis.",
+   "fieldname": "scar_type",
+   "fieldtype": "Select",
+   "in_list_view": 0,
+   "in_standard_filter": 1,
+   "label": "Type",
+   "mandatory_depends_on": "eval:doc.scar_required",
+   "options": "Corrective (SCAR)\nPreventive (SPAR)"
+  },
+  {
+   "description": "Leave blank: assigned on save as SCAR-YYYY-NNN or SPAR-YYYY-NNN, by Type and the year issued.",
    "fieldname": "scar_no",
    "fieldtype": "Data",
    "in_standard_filter": 1,
-   "label": "SCAR Number",
-   "mandatory_depends_on": "eval:doc.scar_required",
+   "label": "SCAR / SPAR Number",
    "no_copy": 1
   },
   {
@@ -1493,19 +1507,21 @@
    "options": "\nIssued\nResponse Received\nRejected\nApproved\nCancelled"
   },
   {
-   "fieldname": "scar_supplier",
+   "description": "QM-145 Approved Supplier List entry. Fills the Supplier Name; found from the Supplier Name when left blank.",
+   "fieldname": "scar_approved_supplier",
    "fieldtype": "Link",
    "in_standard_filter": 1,
-   "label": "Supplier",
-   "options": "Supplier"
+   "label": "Approved Supplier",
+   "options": "Approved Supplier"
   },
   {
-   "fetch_from": "scar_supplier.supplier_name",
+   "fetch_from": "scar_approved_supplier.supplier_name",
    "fetch_if_empty": 1,
    "fieldname": "scar_supplier_name",
    "fieldtype": "Data",
    "label": "Supplier Name",
-   "mandatory_depends_on": "eval:doc.scar_required"
+   "mandatory_depends_on": "eval:doc.scar_required",
+   "description": "Type it for a supplier not on the Approved Supplier List."
   },
   {
    "fieldname": "scar_po_no",
@@ -1524,7 +1540,7 @@
   {
    "fieldname": "scar_issued_date",
    "fieldtype": "Date",
-   "label": "Date SCAR Issued",
+   "label": "Date Issued",
    "no_copy": 1
   },
   {
@@ -1543,7 +1559,8 @@
    "fieldname": "scar_qty_rejected",
    "fieldtype": "Float",
    "label": "Qty Rejected",
-   "non_negative": 1
+   "non_negative": 1,
+   "description": "Preventive: leave blank, no nonconforming product exists."
   },
   {
    "depends_on": "eval:doc.scar_required",
@@ -1576,10 +1593,55 @@
    "fieldtype": "Section Break"
   },
   {
-   "description": "Starts from the Deficiency Description (NCR) or Quality Requirement Not Met (Rework).",
+   "description": "Corrective: the nonconformance found. Preventive: the potential failure, trend or risk. Starts from the Deficiency Description (NCR) or Quality Requirement Not Met (Rework).",
    "fieldname": "scar_discrepancy",
    "fieldtype": "Text Editor",
-   "label": "Discrepancy Description"
+   "label": "Discrepancy / Potential Problem Description"
+  },
+  {
+   "depends_on": "eval:doc.scar_required && doc.scar_type!='Preventive (SPAR)'",
+   "fieldname": "scar_containment_section",
+   "fieldtype": "Section Break",
+   "label": "Immediate Containment / Disposition",
+   "description": "Required for a SCAR: what was done with the affected stock at PSIF, in transit and at the supplier. A SPAR prints N/A here, as no nonconforming product exists yet."
+  },
+  {
+   "fieldname": "scar_containment",
+   "fieldtype": "Select",
+   "label": "Containment",
+   "options": "\nVerified Complete\nN/A",
+   "description": "Verified Complete once all affected stock is contained. Set to N/A on a SPAR."
+  },
+  {
+   "fieldname": "scar_quarantine",
+   "fieldtype": "Check",
+   "label": "Quarantined"
+  },
+  {
+   "fieldname": "scar_sort",
+   "fieldtype": "Check",
+   "label": "Sorted / 100% Inspected"
+  },
+  {
+   "fieldname": "scar_return",
+   "fieldtype": "Check",
+   "label": "Returned to Supplier"
+  },
+  {
+   "fieldname": "scar_rework",
+   "fieldtype": "Check",
+   "label": "Reworked / Repaired"
+  },
+  {
+   "fieldname": "scar_containment_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "scar_containment_actions",
+   "fieldtype": "Small Text",
+   "label": "Containment / Disposition Actions",
+   "description": "Where the affected stock is, quantities sorted, returned or reworked, and stock at the supplier or in transit.",
+   "mandatory_depends_on": "eval:doc.scar_required && doc.scar_type!='Preventive (SPAR)' && doc.scar_containment=='Verified Complete'"
   },
   {
    "depends_on": "eval:doc.scar_required",
@@ -1588,35 +1650,22 @@
    "label": "Completed by Supplier"
   },
   {
-   "fieldname": "scar_root_cause",
-   "fieldtype": "Text Editor",
-   "label": "Root Cause"
-  },
-  {
-   "fieldname": "scar_containment",
+   "fieldname": "scar_analysis_method",
    "fieldtype": "Select",
-   "label": "Containment",
-   "options": "\nVerified Complete\nN/A"
+   "label": "Analysis Method",
+   "description": "Corrective: a root cause analysis of the actual failure (5 Whys, Fishbone, 8D, Fault Tree). Preventive: a risk or trend analysis of the potential failure (FMEA, Process Capability Review, Trend Analysis).",
+   "options": "\n5 Whys\nFishbone (Ishikawa)\n8D\nFault Tree\nFMEA\nProcess Capability Review\nTrend Analysis\nOther"
   },
   {
-   "fieldname": "scar_corrective_action",
-   "fieldtype": "Text Editor",
-   "label": "Corrective Action"
-  },
-  {
-   "description": "Supplier person responsible for the corrective action.",
-   "fieldname": "scar_assignee",
+   "depends_on": "eval:doc.scar_analysis_method=='Other'",
+   "fieldname": "scar_analysis_other",
    "fieldtype": "Data",
-   "label": "C/A Assignee"
+   "label": "Other Analysis Method",
+   "mandatory_depends_on": "eval:doc.scar_analysis_method=='Other'"
   },
   {
    "fieldname": "scar_supplier_column",
    "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "scar_assignee_date",
-   "fieldtype": "Date",
-   "label": "C/A Assignee Date"
   },
   {
    "fieldname": "scar_response_received",
@@ -1629,6 +1678,29 @@
    "fieldname": "scar_supplier_response",
    "fieldtype": "Attach",
    "label": "Supplier Response"
+  },
+  {
+   "depends_on": "eval:doc.scar_required",
+   "fieldname": "scar_analysis_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "scar_root_cause",
+   "fieldtype": "Text Editor",
+   "label": "Root Cause / Risk Analysis"
+  },
+  {
+   "depends_on": "eval:doc.scar_required",
+   "fieldname": "scar_actions_section",
+   "fieldtype": "Section Break",
+   "label": "Corrective / Preventive Actions"
+  },
+  {
+   "description": "One row per action: what will be done, who is responsible, when it is due and when it was completed and verified. Type tells corrective from preventive actions. Person Responsible is the supplier's assignee.",
+   "fieldname": "scar_actions",
+   "fieldtype": "Table",
+   "label": "Corrective / Preventive Actions",
+   "options": "Incident Corrective Action"
   },
   {
    "depends_on": "eval:doc.scar_required",
@@ -1646,7 +1718,7 @@
   {
    "fieldname": "scar_rejection_reason",
    "fieldtype": "Small Text",
-   "label": "Reason Corrective Action Rejected",
+   "label": "Reason Action Rejected",
    "mandatory_depends_on": "eval:doc.scar_status=='Rejected'"
   },
   {
@@ -1656,7 +1728,7 @@
   {
    "fieldname": "scar_rejected_by",
    "fieldtype": "Link",
-   "label": "Corrective Action Rejected By",
+   "label": "Action Rejected By",
    "options": "Employee",
    "ignore_user_permissions": 1
   },
@@ -1668,7 +1740,7 @@
   {
    "fieldname": "scar_approved_by",
    "fieldtype": "Link",
-   "label": "Corrective Action Approved By",
+   "label": "Action Approved By",
    "options": "Employee",
    "ignore_user_permissions": 1
   },
@@ -1679,7 +1751,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Quality Metrics",
  "name": "Nonconformance Report",

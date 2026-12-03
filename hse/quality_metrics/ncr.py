@@ -9,7 +9,7 @@ unique, and enforces the form's closure rules.
 import frappe
 from frappe import _
 from frappe.model import no_value_fields, table_fields
-from frappe.utils import add_days, cstr, getdate, nowdate
+from frappe.utils import add_days, cint, cstr, getdate, nowdate
 
 NCR_PRINT_FORMAT = "QM-104 Non-Conformance Report"
 # QM-400 5.3 / 8.7.2 d: the roles that decide a nonconformity's disposition and verify it.
@@ -253,6 +253,15 @@ def guess_source(doc) -> str | None:
 	if doc.get("housekeeping_inspection"):
 		return "Housekeeping Inspection"
 	return None
+
+
+def next_log_number(fieldname: str, prefix: str) -> str:
+	"""Next PREFIX-NNN (e.g. CAPA-2026-007) after the highest number on any record."""
+	used = frappe.get_all(
+		"Nonconformance Report", filters={fieldname: ("like", prefix + "%")}, pluck=fieldname
+	)
+	last = max((cint(u[len(prefix) :]) for u in used if cstr(u)[len(prefix) :].isdigit()), default=0)
+	return f"{prefix}{last + 1:03d}"
 
 
 def validate_log_number(doc, fieldname: str, label: str) -> None:

@@ -3,16 +3,29 @@
 """QM-128 Corrective Action & Preventative Action (CAPA) on the Nonconformance Report doctype.
 
 A CAPA tab on the NCR holds the QM-128 report fields and a 5 Whys root-cause analysis.
-Ticking CAPA Required needs the CAPA # from the internal log, stamps who and when, and fills blanks from the NCR;
+Ticking CAPA Required numbers it CAPA-YEAR-NNN (by the year initiated) unless a number was
+typed, stamps who and when, and fills blanks from the NCR;
 due dates follow the QM-128 rule (containment 7 days, correction 30, closure 60, unless an
-approved extension moves correction and closure). Closing the CAPA needs a root cause, a
-corrective action, an Effective verification made once the action has had time to work
+approved extension moves correction and closure). The corrective and preventive
+actions are rows of the CAPA Actions table, each with its own assignee and dates. Closing the
+CAPA needs a root cause, at least one Corrective Action, every action assigned and completed, an
+Effective verification made once the action has had time to work
 (QM-400 10.2.1 d), lessons learned (7.1.6) and a risk review (10.2.1 e).
 """
 
 import frappe
 from frappe import _
 from frappe.utils import add_days, cstr, getdate, nowdate, strip_html
+
+from hse.quality_metrics.actions import (
+	CORRECTIVE_ACTION,
+	PREVENTIVE_ACTION,
+	action_row,
+	has_action,
+	open_actions,
+	prepare_actions,
+	unassigned,
+)
 
 CAPA_PRINT_FORMAT = "QM-128 CAPA Report"
 CAPA_STATUSES = (
@@ -45,6 +58,7 @@ def validate(doc, method=None):
 		return
 	start_capa(doc)
 	fill_from_ncr(doc)
+	prepare_actions(doc.get("capa_actions"), CORRECTIVE_ACTION, _("CAPA Actions"))
 	set_due_dates(doc)
 	validate_dates(doc)
 	apply_completion(doc)
@@ -57,23 +71,28 @@ def validate(doc, method=None):
 
 
 def start_capa(doc) -> None:
-	from hse.quality_metrics.ncr import validate_log_number
+	from hse.quality_metrics.ncr import next_log_number, validate_log_number
 
+	if not doc.get("capa_initiated_date"):
+		doc.capa_initiated_date = nowdate()
+	if not cstr(doc.get("capa_no")).strip():
+		doc.capa_no = next_log_number("capa_no", capa_number_prefix(doc.capa_initiated_date))
+		frappe.msgprint(_("CAPA # {0} assigned.").format(frappe.bold(doc.capa_no)), alert=True)
 	validate_log_number(doc, "capa_no", _("CAPA #"))
-	if not doc.get("capa_no"):
-		frappe.throw(_("Enter the CAPA # from the internal CAPA log."), title=_("CAPA # Required"))
 	if not doc.get("capa_status"):
 		doc.capa_status = "Open"
 	if not doc.get("capa_initiated_by"):
 		doc.capa_initiated_by = frappe.session.user
 	if doc.get("capa_initiated_by") and not doc.get("capa_initiated_by_name"):
 		doc.capa_initiated_by_name = frappe.db.get_value("User", doc.capa_initiated_by, "full_name")
-	if not doc.get("capa_initiated_date"):
-		doc.capa_initiated_date = nowdate()
 	if not doc.get("capa_source"):
 		doc.capa_source = "NCR Trend" if doc.get("capa_related_ncrs") else "NCR"
 	if not doc.get("capa_scar_reference"):
 		doc.capa_scar_reference = doc.capa_no
+
+
+def capa_number_prefix(initiated) -> str:
+	return f"CAPA-{getdate(initiated or nowdate()).year}-"
 
 
 def fill_from_ncr(doc) -> None:
@@ -81,10 +100,14 @@ def fill_from_ncr(doc) -> None:
 	for target, source in (
 		("capa_finding", "details"),
 		("capa_containment", "corrective_action"),
-		("capa_preventive_action", "preventive_action"),
 	):
 		if is_blank(doc.get(target)) and not is_blank(doc.get(source)):
 			doc.set(target, doc.get(source))
+	# Once, when the CAPA starts: the NCR's preventive action becomes the first action row.
+	if not doc.get("capa_actions") and (doc.is_new() or doc.has_value_changed("capa_required")):
+		row = action_row(doc.get("preventive_action"), PREVENTIVE_ACTION)
+		if row:
+			doc.append("capa_actions", row)
 	if not cstr(doc.get("why_problem")).strip() and doc.get("subject"):
 		doc.why_problem = doc.subject
 	if is_blank(doc.get("capa_root_cause")):
@@ -227,8 +250,17 @@ def validate_capa_closure(doc) -> None:
 		missing.append(_("at least one Why"))
 	if is_blank(doc.get("capa_root_cause")):
 		missing.append(_("Root Cause"))
-	if is_blank(doc.get("capa_corrective_action")):
-		missing.append(_("Corrective Action"))
+	actions = doc.get("capa_actions")
+	if not has_action(actions, CORRECTIVE_ACTION):
+		missing.append(_("at least one Corrective Action"))
+	idle = unassigned(actions)
+	if idle:
+		missing.append(_("Assigned To on action row(s) {0}").format(", ".join(str(r.idx) for r in idle)))
+	pending = open_actions(actions)
+	if pending:
+		missing.append(
+			_("Completion Date on action row(s) {0}").format(", ".join(str(r.idx) for r in pending))
+		)
 	if doc.get("capa_quality_verification") != "Effective":
 		missing.append(_("Quality Verification: Effective"))
 	if not doc.get("capa_verified_by"):

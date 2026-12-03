@@ -1,0 +1,532 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:ASL-{#####}",
+ "creation": "2026-12-03 12:00:00.000000",
+ "description": "QM-145 Approved Supplier List (QM-007).",
+ "doctype": "DocType",
+ "document_type": "Setup",
+ "engine": "InnoDB",
+ "field_order": [
+  "supplier_section",
+  "supplier_name",
+  "supplier_ids",
+  "supplier_column",
+  "tier",
+  "status",
+  "status_reason",
+  "approval_section",
+  "approval_basis",
+  "approval_date",
+  "approved_by",
+  "approval_column",
+  "next_review_date",
+  "quality_mgr_approval_required",
+  "key_criteria_section",
+  "crit_oem",
+  "crit_outsourced",
+  "key_criteria_column",
+  "crit_spend",
+  "crit_sole_source",
+  "evaluation_section",
+  "quality_score",
+  "responsiveness_score",
+  "vendor_otd_pct",
+  "otd_score",
+  "evaluation_column",
+  "total_score",
+  "risk_category",
+  "kpi_error_rate",
+  "kpi_responsiveness",
+  "survey_tab",
+  "survey_section",
+  "survey_sent_date",
+  "survey_sent_to",
+  "original_email_forwarded_to",
+  "follow_up_email",
+  "most_recent_follow_up",
+  "survey_column",
+  "survey_complete",
+  "survey_completion_date",
+  "survey_completed_by",
+  "insurance_section",
+  "coi_request_date",
+  "coi_request_sent_to",
+  "insurance_column",
+  "coi_provided",
+  "coi_expiration_date",
+  "liability_insurance",
+  "site_section",
+  "onsite_audit",
+  "most_recent_onsite_date",
+  "site_column",
+  "training_offered",
+  "most_recent_training_date",
+  "actions_tab",
+  "counts_section",
+  "open_ncr_count",
+  "counts_column",
+  "open_scar_count",
+  "counts_column_2",
+  "open_spar_count",
+  "actions_section",
+  "actions_html",
+  "notes_section",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "supplier_section",
+   "fieldtype": "Section Break",
+   "label": "Supplier"
+  },
+  {
+   "fieldname": "supplier_name",
+   "fieldtype": "Data",
+   "label": "Supplier",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "supplier_ids",
+   "fieldtype": "Data",
+   "label": "Supplier ID",
+   "in_list_view": 1,
+   "description": "TrulinX vendor code(s), comma separated, e.g. ACC002-01, ACC002-02."
+  },
+  {
+   "fieldname": "supplier_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "tier",
+   "fieldtype": "Select",
+   "label": "Tier",
+   "options": "\nKey\nMiscellaneous",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Supplier tier per QM-007 §4.1. Key suppliers are surveyed, scored, and re-evaluated; Miscellaneous suppliers are not."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "\nApproved\nPending Setup\nRestricted\nRemoved",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Current approval status per QM-007. Restricted/Removed decided by the Quality Manager."
+  },
+  {
+   "fieldname": "status_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason Restricted / Removed",
+   "depends_on": "eval:['Restricted','Removed'].includes(doc.status)",
+   "mandatory_depends_on": "eval:['Restricted','Removed'].includes(doc.status)"
+  },
+  {
+   "fieldname": "approval_section",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "approval_basis",
+   "fieldtype": "Select",
+   "label": "Approval Basis",
+   "options": "\nHistorical use\nQM-155 survey\nSetup check\nEmergency (Ops Mgr approval)",
+   "description": "Historical use = existing supplier approved by purchase history; QM-155 survey = Key supplier approval; Setup check = Miscellaneous supplier setup (QM-007 §4.3); Emergency = Operations Manager approval pending setup."
+  },
+  {
+   "fieldname": "approval_date",
+   "fieldtype": "Date",
+   "label": "Approval Date"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Data",
+   "label": "Approved By"
+  },
+  {
+   "fieldname": "approval_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "next_review_date",
+   "fieldtype": "Date",
+   "label": "Next Review Date",
+   "in_standard_filter": 1,
+   "description": "Key suppliers: annual re-evaluation due date (QM-007 §4.8). Defaults to a year after the Approval Date."
+  },
+  {
+   "fieldname": "quality_mgr_approval_required",
+   "fieldtype": "Check",
+   "label": "Quality Mgr Approval Required",
+   "depends_on": "eval:doc.tier=='Key'",
+   "description": "Key suppliers only: any Quality-approval criteria in QM-007 §4.2 apply (outsourced process/field work, traceability/MTRs, customer-required approved sources, QMS gaps in survey)."
+  },
+  {
+   "fieldname": "key_criteria_section",
+   "fieldtype": "Section Break",
+   "label": "Key Criteria Met (QM-007 §4.1)",
+   "depends_on": "eval:doc.tier=='Key'"
+  },
+  {
+   "fieldname": "crit_oem",
+   "fieldtype": "Check",
+   "label": "OEM / product line"
+  },
+  {
+   "fieldname": "crit_outsourced",
+   "fieldtype": "Check",
+   "label": "Outsourced process or field work"
+  },
+  {
+   "fieldname": "key_criteria_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "crit_spend",
+   "fieldtype": "Check",
+   "label": "Spend over threshold"
+  },
+  {
+   "fieldname": "crit_sole_source",
+   "fieldtype": "Check",
+   "label": "Sole source / customer-required"
+  },
+  {
+   "fieldname": "evaluation_section",
+   "fieldtype": "Section Break",
+   "label": "Evaluation"
+  },
+  {
+   "fieldname": "quality_score",
+   "fieldtype": "Int",
+   "label": "Quality (0-5)"
+  },
+  {
+   "fieldname": "responsiveness_score",
+   "fieldtype": "Int",
+   "label": "Responsiveness & Support (0-5)"
+  },
+  {
+   "fieldname": "vendor_otd_pct",
+   "fieldtype": "Percent",
+   "label": "Vendor OTD %"
+  },
+  {
+   "fieldname": "otd_score",
+   "fieldtype": "Int",
+   "label": "On Time Delivery (0-5)",
+   "read_only": 1,
+   "description": "From Vendor OTD %: over 80% = 5, over 70% = 4, over 60% = 3, over 50% = 2, over 40% = 1, else 0."
+  },
+  {
+   "fieldname": "evaluation_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_score",
+   "fieldtype": "Int",
+   "label": "TOTAL (Quality + Cust. Sat. + OTD)",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "risk_category",
+   "fieldtype": "Select",
+   "label": "Overall Risk Category",
+   "options": "\nHIGH\nMEDIUM\nLOW",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Based on the Total: 10 or more = LOW, 7 to 9 = MEDIUM, 6 or less = HIGH."
+  },
+  {
+   "fieldname": "kpi_error_rate",
+   "fieldtype": "Percent",
+   "label": "KPI - Error Rate"
+  },
+  {
+   "fieldname": "kpi_responsiveness",
+   "fieldtype": "Data",
+   "label": "KPI - Responsiveness"
+  },
+  {
+   "fieldname": "survey_tab",
+   "fieldtype": "Tab Break",
+   "label": "Survey & Insurance"
+  },
+  {
+   "fieldname": "survey_section",
+   "fieldtype": "Section Break",
+   "label": "QM-155 Supplier Survey"
+  },
+  {
+   "fieldname": "survey_sent_date",
+   "fieldtype": "Date",
+   "label": "Date Survey Sent to Vendor"
+  },
+  {
+   "fieldname": "survey_sent_to",
+   "fieldtype": "Small Text",
+   "label": "Survey Sent To"
+  },
+  {
+   "fieldname": "original_email_forwarded_to",
+   "fieldtype": "Small Text",
+   "label": "Original Email Forwarded To"
+  },
+  {
+   "fieldname": "follow_up_email",
+   "fieldtype": "Date",
+   "label": "Follow Up Email"
+  },
+  {
+   "fieldname": "most_recent_follow_up",
+   "fieldtype": "Date",
+   "label": "Most Recent Follow Up"
+  },
+  {
+   "fieldname": "survey_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "survey_complete",
+   "fieldtype": "Check",
+   "label": "Survey Complete"
+  },
+  {
+   "fieldname": "survey_completion_date",
+   "fieldtype": "Date",
+   "label": "Survey Completion Date",
+   "mandatory_depends_on": "eval:doc.survey_complete"
+  },
+  {
+   "fieldname": "survey_completed_by",
+   "fieldtype": "Data",
+   "label": "Survey Completed By"
+  },
+  {
+   "fieldname": "insurance_section",
+   "fieldtype": "Section Break",
+   "label": "Certificate of Insurance"
+  },
+  {
+   "fieldname": "coi_request_date",
+   "fieldtype": "Date",
+   "label": "COI Request Date"
+  },
+  {
+   "fieldname": "coi_request_sent_to",
+   "fieldtype": "Small Text",
+   "label": "COI Request Sent To"
+  },
+  {
+   "fieldname": "insurance_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "coi_provided",
+   "fieldtype": "Check",
+   "label": "COI Provided"
+  },
+  {
+   "fieldname": "coi_expiration_date",
+   "fieldtype": "Date",
+   "label": "COI Expiration Date",
+   "depends_on": "eval:doc.coi_provided"
+  },
+  {
+   "fieldname": "liability_insurance",
+   "fieldtype": "Check",
+   "label": "Liability Insurance"
+  },
+  {
+   "fieldname": "site_section",
+   "fieldtype": "Section Break",
+   "label": "On-Site Visits and Training"
+  },
+  {
+   "fieldname": "onsite_audit",
+   "fieldtype": "Check",
+   "label": "On-Site Visit/ Audit"
+  },
+  {
+   "fieldname": "most_recent_onsite_date",
+   "fieldtype": "Date",
+   "label": "Most Recent On-Site Date"
+  },
+  {
+   "fieldname": "site_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "training_offered",
+   "fieldtype": "Check",
+   "label": "Training Offered by Vendor"
+  },
+  {
+   "fieldname": "most_recent_training_date",
+   "fieldtype": "Date",
+   "label": "Most Recent Training Date"
+  },
+  {
+   "fieldname": "actions_tab",
+   "fieldtype": "Tab Break",
+   "label": "SCAR / SPAR"
+  },
+  {
+   "fieldname": "counts_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "open_ncr_count",
+   "fieldtype": "Int",
+   "label": "Open NCR Count",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1,
+   "description": "Open NCR and Rework records with a SCAR / SPAR against this supplier."
+  },
+  {
+   "fieldname": "counts_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "open_scar_count",
+   "fieldtype": "Int",
+   "label": "Open SCARs",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "counts_column_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "open_spar_count",
+   "fieldtype": "Int",
+   "label": "Open SPARs",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "actions_section",
+   "fieldtype": "Section Break",
+   "label": "SCARs and SPARs"
+  },
+  {
+   "fieldname": "actions_html",
+   "fieldtype": "HTML",
+   "label": "SCARs and SPARs"
+  },
+  {
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Notes",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Text Editor",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-03 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Quality Metrics",
+ "name": "Approved Supplier",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Quality Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "share": 0
+  },
+  {
+   "role": "Employee",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "report": 1,
+   "share": 0
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "supplier_ids,status,tier",
+ "show_title_field_in_link": 1,
+ "sort_field": "supplier_name",
+ "sort_order": "ASC",
+ "states": [
+  {
+   "color": "Green",
+   "title": "Approved"
+  },
+  {
+   "color": "Orange",
+   "title": "Pending Setup"
+  },
+  {
+   "color": "Red",
+   "title": "Restricted"
+  },
+  {
+   "color": "Gray",
+   "title": "Removed"
+  }
+ ],
+ "title_field": "supplier_name",
+ "track_changes": 1
+}

@@ -83,5 +83,18 @@
 				frm.set_value("capa_closure_date", frappe.datetime.get_today());
 			}
 		},
+
+		// A new action row: Corrective Action, assigned to the CAPA owner until someone changes it.
+		capa_actions_add(frm, cdt, cdn) {
+			frappe.model.set_value(cdt, cdn, "action_type", "Corrective Action");
+			if (!frm.doc.capa_assigned_to) return;
+			frappe.db
+				.get_value("Employee", frm.doc.capa_assigned_to, "user_id")
+				.then(({ message }) => {
+					if (message && message.user_id && !locals[cdt][cdn].assigned_to) {
+						frappe.model.set_value(cdt, cdn, "assigned_to", message.user_id);
+					}
+				});
+		},
 	});
 })();

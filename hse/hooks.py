@@ -342,8 +342,10 @@ doc_events = {
 			"hse.asset_inspection.events.on_update",
 			"hse.housekeeping_inspection.events.on_update",
 			"hse.shop_qc.events.on_update",
+			"hse.quality_metrics.supplier_links.on_update",  # QM-145 open NCR / SCAR / SPAR counts on the Approved Supplier
 		],
 		"on_trash": "hse.quality_metrics.ncr.on_trash",  # clear source links so test NCRs can be deleted
+		"after_delete": "hse.quality_metrics.supplier_links.after_delete",
 	},
 	"Quality Goal": {
 		"validate": "hse.quality_metrics.events.quality_goal_validate",
