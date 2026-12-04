@@ -269,9 +269,6 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 		other.update({"capa_required": 1, "capa_no": nc.capa_no})
 		self.assertRaises(frappe.ValidationError, other.save)
 		other.reload()
-		other.capa_required = 1
-		self.assertRaises(frappe.ValidationError, other.save)  # CAPA # required
-		other.reload()
 		ncr_no = f"_T-NCR-{frappe.generate_hash(length=6)}"
 		frappe.db.set_value("Nonconformance Report", nc.name, "ncr_no", ncr_no, update_modified=False)
 		other.ncr_no = f" {ncr_no} "

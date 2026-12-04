@@ -1025,7 +1025,8 @@
    "fieldname": "repair_product_type",
    "fieldtype": "Select",
    "label": "Product Type",
-   "options": "Power Unit\nManifold\nValve Stand\nHose Assembly\nComponent\nOther"
+   "options": "Power Unit\nManifold\nValve Stand\nHose Assembly\nComponent\nOther",
+   "default": "Component"
   },
   {
    "fieldname": "repair_model",
@@ -1751,7 +1752,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-03 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Quality Metrics",
  "name": "Nonconformance Report",
