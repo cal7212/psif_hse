@@ -833,6 +833,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				"serial_no": "_T-CP-SN1",
 				"company": self.company,
 				"installed_in": WO,
+				"relief_setting_psi": 3000,  # its own test stage judges against its design data
 			}
 		).insert()
 		self.addCleanup(self.clear_unit, CP_WO)
@@ -1796,7 +1797,14 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		self.assertEqual(third.non_conformance, rw)
 		doc.reload()
 		self.assertEqual(doc.failed_reinspections, 2)
-		self.assertFalse(any(doc.get(f) for f in EVAL_NO))  # second: evaluate again
+		answers = frappe.db.get_value("Nonconformance Report", rw, list(EVAL_NO), as_dict=True)
+		history = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Nonconformance Report", "reference_name": rw},
+			pluck="content",
+			order_by="creation asc",
+		)
+		self.assertFalse(any(answers.values()), f"second failure: evaluate again. {answers} {history}")
 		# Cancelling a failed re-inspection leaves the shared Rework open.
 		third.cancel_reason = "Wrong gauge"
 		frappe.db.set_value("QC Inspection", third.name, "cancel_reason", "Wrong gauge")

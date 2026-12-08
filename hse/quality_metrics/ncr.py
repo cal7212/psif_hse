@@ -136,14 +136,15 @@ def set_severity(doc) -> None:
 	module sets it; only the Quality Manager changes it, with a reason."""
 	if not doc.get("qc_unit"):
 		return
-	if (
-		doc.get("record_type") == "NCR"
-		and doc.get("crit_customer_safety")
-		and doc.get("severity") not in ("Critical", "High")
-	):
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	# Raised to High when the record is created, or when the criterion is first ticked; after that
+	# the Quality Manager may set any severity, with a reason.
+	newly_affected = doc.get("crit_customer_safety") and (
+		not before or not before.get("crit_customer_safety")
+	)
+	if doc.get("record_type") == "NCR" and newly_affected and doc.get("severity") not in ("Critical", "High"):
 		doc.severity = "High"
 		doc.flags.auto_severity = True
-	before = None if doc.is_new() else doc.get_doc_before_save()
 	if not before or cstr(before.get("severity")) == cstr(doc.get("severity")):
 		return
 	if doc.flags.get("auto_severity") or system_save():
