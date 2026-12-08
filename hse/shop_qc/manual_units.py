@@ -54,11 +54,10 @@ def set_manual_unit_status(qc_unit: str, status: str, date: str, reason: str) ->
 		values["status"] = CANCELLED
 	frappe.db.set_value("QC Unit", qc_unit, values)
 	unit.reload()
-	if unit.status == SHIPPED:
-		unit.set_post_shipment_review()
-		if unit.get("post_shipment_reviews"):
-			unit.flags.ignore_permissions = True
-			unit.save()
+	if unit.status == SHIPPED or values.get("shipped_under_concession"):
+		unit.set_post_shipment_review()  # review rows and Feedback Due (QM-165 4.10.1)
+		unit.flags.ignore_permissions = True
+		unit.save()
 	label = _("Shipped under the release concession") if values.get("shipped_under_concession") else _(status)
 	unit.add_comment("Info", _("Set to {0} on {1}: {2}").format(label, frappe.format(date, "Date"), reason))
 	return unit.status

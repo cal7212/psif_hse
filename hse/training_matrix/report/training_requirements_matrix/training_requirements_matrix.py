@@ -1,6 +1,6 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
-"""TRN-701 Part 1: Training Requirements Matrix by role (TRN-700 Rev 1 Appendix A).
+"""TRN-701 Part 1: Training Requirements Matrix by role (TRN-700 Rev 2 Appendix A).
 
 R = required for the role, C = conditional (required if the task or hazard applies), — = not applicable.
 Courses a role needs through a skill (Skill Definition) are included. Three total rows close the
@@ -20,7 +20,9 @@ AVENUE_ORDER = {"HR Onboarding": 0, "Safety / EHS": 1, "QMS": 2, "Technical": 3}
 
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
-	roles = frappe.get_all("Training Role", filters={"disabled": 0}, pluck="name", order_by="creation asc")
+	roles = ordered_roles(
+		frappe.get_all("Training Role", filters={"disabled": 0}, pluck="name", order_by="creation asc")
+	)
 	conditions = {} if filters.get("include_disabled") else {"disabled": 0}
 	if filters.get("avenue"):
 		conditions["avenue"] = filters.avenue
@@ -94,6 +96,15 @@ def execute(filters=None):
 		key = "r_" + frappe.scrub(filters.training_role)
 		data = [d for d in data if d.get(key) != NOT_REQUIRED]
 	return columns, data + total_rows(data, roles)
+
+
+def ordered_roles(roles: list[str]) -> list[str]:
+	"""Appendix A's role columns first, in its order (Outside Sales between Customer Service and
+	Manager, TRN-700 Rev 2), then any other roles in the order they were created."""
+	from hse.training_matrix.setup.appendix_a import ROLES
+
+	order = {r: i for i, r in enumerate(ROLES)}
+	return sorted(roles, key=lambda r: order.get(r, len(ROLES)))
 
 
 def add_skill_courses(codes: dict, roles: list[str]) -> None:

@@ -26,7 +26,8 @@ from hse.hse.instruments import (
 	pick,
 )
 from hse.shop_qc import change_control, missing_parts, sub_assemblies
-from hse.shop_qc.doctype.qc_unit.qc_unit import format_iso_code, hose_spec, iso_within
+from hse.shop_qc.doctype.qc_stage.qc_stage import needs_inspector_skill, shop_requires_skill
+from hse.shop_qc.doctype.qc_unit.qc_unit import CUSTOMER_SPEC, format_iso_code, hose_spec, iso_within
 from hse.shop_qc.roles import CANCEL_REJECTED_ROLES
 from hse.shop_qc.unit_stages import get_unit_stage_selection
 from hse.shop_qc.utils import (
@@ -691,6 +692,8 @@ class QCInspection(Document):
 		self.check_build_package()
 		self.check_inspector_skill()
 		self.check_weld_record()
+		self.check_customer_spec_review()
+		self.check_witness()
 		missing_parts.check_all_parts_present(self)
 		sub_assemblies.check_sub_assemblies(self)
 		self.check_not_already_accepted()
@@ -1042,8 +1045,16 @@ class QCInspection(Document):
 
 	def check_inspector_skill(self):
 		"""QM-400 7.2 / 8.5.1 e: the inspector holds the stage's required skill on the inspection date."""
-		skill = frappe.get_cached_value("QC Stage", self.stage, "required_skill")
+		stage = frappe.get_cached_doc("QC Stage", self.stage)
+		skill = stage.required_skill
 		if not skill:
+			if needs_inspector_skill(stage) and shop_requires_skill(self.shop):
+				frappe.throw(
+					_(
+						"Stage {0} must name an Inspector Skill Required before it is inspected (QM-165 4.9.2)."
+					).format(frappe.bold(self.stage)),
+					title=_("Inspector Skill Required"),
+				)
 			return
 		if not active_authorization(self.inspected_by, skill, self.inspection_date):
 			frappe.throw(
@@ -1111,6 +1122,51 @@ class QCInspection(Document):
 				title=_("Weld Record Incomplete"),
 			)
 
+	def check_customer_spec_review(self):
+		"""QM-165 4.1.4: customer crimp values are reviewed by the Quality Manager before testing."""
+		if not self.is_hose_test_stage() or not self.get("hose_tests"):
+			return
+		tags = {h.hose_tag for h in self.hose_tests}
+		unreviewed = frappe.get_all(
+			"QC Hose Assembly",
+			filters={
+				"parenttype": "QC Unit",
+				"parent": self.qc_unit,
+				"spec_basis": CUSTOMER_SPEC,
+				"customer_spec_reviewed": 0,
+			},
+			pluck="hose_tag",
+			order_by="idx asc",
+		)
+		unreviewed = [t for t in unreviewed if t in tags]
+		if unreviewed:
+			frappe.throw(
+				_(
+					"The Quality Manager must review the customer spec values on these hoses (Customer Spec Reviewed): {0}"
+				).format(", ".join(unreviewed)),
+				title=_("Customer Spec Not Reviewed"),
+			)
+
+	def check_witness(self):
+		"""QM-165 4.2.10: a test stage on a unit with F.A.T. records its witnesses, or the
+		customer's written waiver."""
+		if not cint(frappe.db.get_value("QC Unit", self.qc_unit, "test_operational")):
+			return
+		stage = frappe.get_cached_doc("QC Stage", self.stage)
+		if not (stage.pmg_test or stage.proof_test or stage.hose_test):
+			return
+		if cint(self.witness_waived):
+			if not self.witness_waiver:
+				frappe.throw(_("Attach the customer's written witness waiver."), title=_("Witness Waiver"))
+			return
+		if not cstr(self.witnessed_by).strip() or not self.test_report:
+			frappe.throw(
+				_(
+					"This unit has F.A.T. testing. Enter Witnessed By and attach the customer's signed acceptance as the Test Report, or tick Witness Waived and attach the customer's written waiver."
+				),
+				title=_("Witness Required"),
+			)
+
 	def check_customer_property(self):
 		"""QM-400 8.5.3: every item of customer property is incorporated, returned (with its
 		condition at return recorded) or reported lost or damaged before release."""
@@ -1146,7 +1202,7 @@ class QCInspection(Document):
 		unit = frappe.db.get_value(
 			"QC Unit",
 			self.qc_unit,
-			["job_type", "failure_cause", "work_performed", "disposition"],
+			["job_type", "failure_cause", "work_performed", "disposition", "scrap_authorization"],
 			as_dict=True,
 		)
 		if unit.job_type == "Repair":
@@ -1159,6 +1215,8 @@ class QCInspection(Document):
 				)
 				if not unit.get(field)
 			]
+			if unit.disposition == "Scrap" and not unit.scrap_authorization:
+				missing.append(_("Scrap Authorization (the customer's written authorization)"))
 			if missing:
 				frappe.throw(
 					_("Complete these on repair {0} before final release: {1}").format(
@@ -1167,12 +1225,30 @@ class QCInspection(Document):
 					title=_("Release Blocked"),
 				)
 		change_control.check_release(self.qc_unit)  # ISO 9001 8.3.6 / 8.5.6: changes closed out
+		self.check_required_documents()
 		open_ncs = count_open_ncs(self.qc_unit)
 		if open_ncs:
 			frappe.throw(
 				_(
 					"QC Unit {0} has {1} open Nonconformance Report(s). Resolve them before final release."
 				).format(frappe.bold(self.qc_unit), open_ncs),
+				title=_("Release Blocked"),
+			)
+
+	def check_required_documents(self):
+		"""QM-165 4.3.2: every Required document has its file path on the shared drive (or an attachment)."""
+		rows = frappe.get_all(
+			"QC Order Document",
+			filters={"parenttype": "QC Unit", "parent": self.qc_unit, "required": "Yes"},
+			fields=["document", "file_path", "attachment"],
+			order_by="parentfield asc, idx asc",
+		)
+		missing = [r.document for r in rows if not (cstr(r.file_path).strip() or r.attachment)]
+		if missing:
+			frappe.throw(
+				_(
+					"Enter the File Path (or attach the file) for these Required documents before final release: {0}"
+				).format(", ".join(missing)),
 				title=_("Release Blocked"),
 			)
 

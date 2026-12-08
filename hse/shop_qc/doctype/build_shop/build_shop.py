@@ -21,3 +21,30 @@ class BuildShop(Document):
 			frappe.throw(_("Prefix {0} is already used by {1}.").format(self.inspection_prefix, other))
 		if self.test_pressure_multiplier and flt(self.test_pressure_multiplier) < 1:
 			frappe.throw(_("Test Pressure Multiplier should be 1 or more."))
+		self.check_stage_skills()
+
+	def check_stage_skills(self):
+		"""Ticking Require Inspector Skill: its final release and pressure test stages (and those
+		for all shops) must already name the skill (QM-165 4.9.2)."""
+		if not self.require_inspector_skill or self.disabled:
+			return
+		before = self.get_doc_before_save()
+		if before and before.require_inspector_skill:
+			return
+		from hse.shop_qc.doctype.qc_stage.qc_stage import SKILL_FLAGS, needs_inspector_skill
+
+		stages = frappe.get_all(
+			"QC Stage",
+			filters={"disabled": 0, "required_skill": ("is", "not set")},
+			or_filters=[["shop", "=", self.name], ["shop", "is", "not set"]],
+			fields=["name", *SKILL_FLAGS],
+			order_by="sequence asc",
+		)
+		missing = [s.name for s in stages if needs_inspector_skill(s)]
+		if missing:
+			frappe.throw(
+				_("Choose the Inspector Skill Required on these stages first: {0}").format(
+					", ".join(missing)
+				),
+				title=_("Inspector Skill Required"),
+			)

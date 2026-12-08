@@ -66,7 +66,26 @@ class EmployeeTrainingMatrix(Document):
 					_("Row {0}: the certificate cannot expire before it was completed.").format(row.idx)
 				)
 		self.check_certificates()
+		self.check_applicability_changes()
 		apply_status(self, on_date=on_date)
+
+	def check_applicability_changes(self):
+		"""TRN-700 4.9.3: a conditional course is set to Applies or Not Applicable only through
+		Confirm Conditional Courses, which records the Manager who decided and who recorded it."""
+		if self.flags.applicability_change or self.is_new():
+			return
+		if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
+			return
+		before = self.get_doc_before_save()
+		was = {r.name: r.applicability for r in (before.items if before else [])}
+		for row in self.items:
+			if row.applicability and row.applicability != was.get(row.name):
+				frappe.throw(
+					_(
+						"Row {0}: set Applicability for {1} with Confirm Conditional Courses, which records the Manager who decided (TRN-700 4.9.3)."
+					).format(row.idx, frappe.bold(row.training_requirement)),
+					title=_("Applicability"),
+				)
 
 	def check_certificates(self):
 		"""Per Certification courses need an expiry date once completed (TRN-700 §4.4)."""

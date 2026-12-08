@@ -27,7 +27,7 @@ RELEASE_FLAGS = {
 		"weld_record",
 		"required_skill",
 	},
-	"Build Shop": {"cross_functional_release"},
+	"Build Shop": {"cross_functional_release", "require_inspector_skill"},
 }
 LEVEL1_WRITERS = {"System Manager", "Quality Manager"}
 

@@ -5,6 +5,20 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+SKILL_FLAGS = ("is_final_release", "pmg_test", "proof_test", "hose_test")
+
+
+def needs_inspector_skill(stage) -> bool:
+	"""QM-165 4.9.2: the final release stage and the pressure test stages name the inspector's skill."""
+	return any(stage.get(f) for f in SKILL_FLAGS)
+
+
+def shop_requires_skill(shop: str | None) -> bool:
+	"""The Build Shop's Require Inspector Skill. Stages for all shops follow any shop that has it."""
+	if shop:
+		return bool(frappe.db.get_value("Build Shop", shop, "require_inspector_skill"))
+	return bool(frappe.db.exists("Build Shop", {"require_inspector_skill": 1, "disabled": 0}))
+
 
 class QCStage(Document):
 	def validate(self):
@@ -14,6 +28,18 @@ class QCStage(Document):
 			self.is_required = 1
 			if not self.disabled:
 				self.validate_single_final_release()
+		if (
+			not self.disabled
+			and not self.required_skill
+			and needs_inspector_skill(self)
+			and shop_requires_skill(self.shop)
+		):
+			frappe.throw(
+				_(
+					"{0} is a final release or pressure test stage. Choose its Inspector Skill Required (QM-165 4.9.2)."
+				).format(frappe.bold(self.stage_name or self.name)),
+				title=_("Inspector Skill Required"),
+			)
 
 	def validate_single_final_release(self):
 		"""One final release stage per shop and job type."""

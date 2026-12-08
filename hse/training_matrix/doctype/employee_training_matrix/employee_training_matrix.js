@@ -189,7 +189,10 @@ function tm_manager_buttons(frm) {
 	if (conditional.length) {
 		frm.add_custom_button(
 			__("Confirm Conditional Courses"),
-			() =>
+			async () => {
+				// TRN-700 4.9.3: the employee's Manager decides; the Training Coordinator records it.
+				const { message } = await frappe.db.get_value("Employee", frm.doc.employee, "reports_to");
+				const manager = (message && message.reports_to) || null;
 				frappe.prompt(
 					[
 						{
@@ -206,6 +209,16 @@ function tm_manager_buttons(frm) {
 							options: "Applies\nNot Applicable",
 							reqd: 1,
 						},
+						{
+							fieldname: "decided_by",
+							label: __("Decided By (Manager)"),
+							fieldtype: "Link",
+							options: "Employee",
+							default: manager,
+							description: __(
+								"The employee's Manager decides (for a Manager, the person they report to). When that Manager enters it, they are recorded automatically."
+							),
+						},
 					],
 					(values) =>
 						frappe
@@ -215,7 +228,8 @@ function tm_manager_buttons(frm) {
 							})
 							.then(() => frm.reload_doc()),
 					__("Conditional course")
-				),
+				);
+			},
 			group
 		);
 	}

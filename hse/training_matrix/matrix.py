@@ -130,7 +130,15 @@ def apply_status(matrix, requirements: dict | None = None, on_date=None):
 	for row in matrix.items:
 		req = requirements.get(row.training_requirement) or {}
 		if row.requirement_code != st.CONDITIONAL:
-			row.applicability = None
+			row.update(
+				{
+					"applicability": None,
+					"applicability_decided_by": None,
+					"applicability_recorded_by": None,
+					"applicability_recorded_on": None,
+					"confirm_reminded_on": None,
+				}
+			)
 		if row.completed_on and not row.first_completed_on:
 			row.first_completed_on = row.completed_on
 		row.update(st.evaluate(row.as_dict(), req, matrix.date_of_joining, on_date))

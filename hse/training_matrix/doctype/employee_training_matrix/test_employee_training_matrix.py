@@ -128,6 +128,101 @@ class IntegrationTestEmployeeTrainingMatrix(IntegrationTestCase):
 		matrix.items[0].completed_on = add_days(today(), 5)
 		self.assertRaises(frappe.ValidationError, matrix.save)
 
+	def test_conditional_course_decided_by_manager(self):
+		"""TRN-700 4.9.3: the employee's Manager decides whether a C course applies; HR or the
+		Training Coordinator records it, naming the Manager. Applicability is not edited directly."""
+		from erpnext.setup.doctype.employee.test_employee import make_employee
+
+		from hse.training_matrix.skills import set_applicability
+
+		manager_user = "_t_tm_decider@example.com"
+		manager = make_employee(
+			manager_user, company=ensure_company(), gender=ensure_gender(), designation=OFFICE
+		)
+		frappe.get_doc("User", manager_user).add_roles("Employee")
+		frappe.db.set_value("Employee", self.employee, {"designation": TECH, "reports_to": manager})
+		self.addCleanup(frappe.db.set_value, "Employee", self.employee, "reports_to", None)
+		matrix = self.matrix()
+
+		# Direct edits are refused: they would not record who decided.
+		next(r for r in matrix.items if r.training_requirement == "_T-70E").applicability = st.APPLIES
+		with self.assertRaisesRegex(frappe.ValidationError, "Confirm Conditional Courses"):
+			matrix.save()
+
+		# Recorded by HR / Training Coordinator (Administrator here): the Manager must be named.
+		with self.assertRaisesRegex(frappe.ValidationError, "Decided By"):
+			set_applicability(self.employee, "_T-70E", st.APPLIES)
+		with self.assertRaisesRegex(frappe.ValidationError, "own conditional courses"):
+			set_applicability(self.employee, "_T-70E", st.APPLIES, decided_by=self.employee)
+		set_applicability(self.employee, "_T-70E", st.APPLIES, decided_by=manager)
+		row = next(
+			r
+			for r in frappe.get_doc("Employee Training Matrix", self.employee).items
+			if r.training_requirement == "_T-70E"
+		)
+		self.assertEqual(
+			(row.applicability, row.applicability_decided_by, row.applicability_recorded_by),
+			(st.APPLIES, manager, "Administrator"),
+		)
+		self.assertEqual(str(row.applicability_recorded_on), str(today()))
+		self.assertNotEqual(row.status, st.CONFIRM)
+
+		# The Manager enters it themselves: recorded as the decider without naming anyone.
+		frappe.set_user(manager_user)
+		try:
+			set_applicability(self.employee, "_T-70E", st.DOES_NOT_APPLY)
+		finally:
+			frappe.set_user("Administrator")
+		row = next(
+			r
+			for r in frappe.get_doc("Employee Training Matrix", self.employee).items
+			if r.training_requirement == "_T-70E"
+		)
+		self.assertEqual(
+			(row.applicability, row.applicability_decided_by, row.applicability_recorded_by),
+			(st.DOES_NOT_APPLY, manager, manager_user),
+		)
+
+	def test_unconfirmed_conditional_course_reminder(self):
+		"""TRN-700 4.9.3: still unconfirmed 5 business days after assignment, the Manager and the
+		Training Coordinator get one ToDo."""
+		from erpnext.setup.doctype.employee.test_employee import make_employee
+
+		from hse.training_matrix.notifications import remind_unconfirmed
+
+		manager = make_employee(
+			"_t_tm_decider@example.com", company=ensure_company(), gender=ensure_gender(), designation=OFFICE
+		)
+		frappe.db.set_value("Employee", self.employee, {"designation": TECH, "reports_to": manager})
+		self.addCleanup(frappe.db.set_value, "Employee", self.employee, "reports_to", None)
+		matrix = self.matrix()
+		row = next(r for r in matrix.items if r.training_requirement == "_T-70E")
+		self.assertEqual(row.status, st.CONFIRM)
+		frappe.db.set_value(
+			"Employee Training Matrix Item",
+			row.name,
+			{"assigned_on": "2026-12-01", "confirm_reminded_on": None},  # a Tuesday
+		)
+		remind_unconfirmed("2026-12-07")  # 4 business days later: not yet
+		self.assertFalse(
+			frappe.db.get_value("Employee Training Matrix Item", row.name, "confirm_reminded_on")
+		)
+		remind_unconfirmed("2026-12-08")  # 5 business days
+		self.assertEqual(
+			str(frappe.db.get_value("Employee Training Matrix Item", row.name, "confirm_reminded_on")),
+			"2026-12-08",
+		)
+		self.assertTrue(
+			frappe.db.exists(
+				"ToDo",
+				{
+					"reference_type": "Employee Training Matrix",
+					"reference_name": matrix.name,
+					"status": "Open",
+				},
+			)
+		)
+
 
 class IntegrationTestEmployeeGroupMapping(IntegrationTestCase):
 	def test_group_membership_assigns_role(self):

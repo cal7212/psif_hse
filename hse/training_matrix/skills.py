@@ -331,9 +331,41 @@ def remove_target_skill(employee: str, skill: str) -> None:
 	sync_matrix(employee)
 
 
+def applicability_decider(employee: str, decided_by: str | None = None) -> str:
+	"""TRN-700 4.9.3: the employee's Manager decides whether a conditional course applies (for a
+	Manager, the person they report to). The Manager records their own decision directly; HR or
+	the Training Coordinator records it for the Manager, named in Decided By."""
+	manager = frappe.db.get_value("Employee", employee, "reports_to")
+	own = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+	if manager and own == manager:
+		return own
+	if not decided_by:
+		frappe.throw(
+			_(
+				"Enter the Manager who decided (Decided By). The employee's Manager decides whether a conditional course applies; for a Manager, the person they report to (TRN-700 4.9.3)."
+			),
+			title=_("Decided By Required"),
+		)
+	if not frappe.db.exists("Employee", decided_by):
+		frappe.throw(_("Employee {0} not found.").format(decided_by))
+	if decided_by == employee:
+		frappe.throw(_("An employee cannot decide their own conditional courses (TRN-700 4.9.3)."))
+	if manager and decided_by != manager:
+		frappe.throw(
+			_("{0} reports to {1}, who decides their conditional courses (TRN-700 4.9.3).").format(
+				frappe.bold(frappe.db.get_value("Employee", employee, "employee_name") or employee),
+				frappe.bold(frappe.db.get_value("Employee", manager, "employee_name") or manager),
+			)
+		)
+	return decided_by
+
+
 @frappe.whitelist()
-def set_applicability(employee: str, training_requirement: str, applicability: str) -> None:
-	"""The manager confirms whether a conditional (C) course applies to the employee."""
+def set_applicability(
+	employee: str, training_requirement: str, applicability: str, decided_by: str | None = None
+) -> None:
+	"""Record whether a conditional (C) course applies to the employee, with the Manager who decided
+	and who recorded it (TRN-700 4.9.3)."""
 	_check_manager(employee)
 	if applicability not in (st.APPLIES, st.DOES_NOT_APPLY):
 		frappe.throw(_("Applicability must be Applies or Not Applicable."))
@@ -341,9 +373,28 @@ def set_applicability(employee: str, training_requirement: str, applicability: s
 	row = next((r for r in matrix.items if r.training_requirement == training_requirement), None)
 	if not row or row.requirement_code != st.CONDITIONAL:
 		frappe.throw(_("{0} is not a conditional course on this matrix.").format(training_requirement))
-	row.applicability = applicability
+	decider = applicability_decider(employee, decided_by)
+	row.update(
+		{
+			"applicability": applicability,
+			"applicability_decided_by": decider,
+			"applicability_recorded_by": frappe.session.user,
+			"applicability_recorded_on": today(),
+			"confirm_reminded_on": None,
+		}
+	)
+	matrix.flags.applicability_change = True
 	matrix.flags.ignore_permissions = True
 	matrix.save()
+	matrix.add_comment(
+		"Info",
+		_("{0} set to {1}: decided by {2}, recorded by {3} (TRN-700 4.9.3).").format(
+			training_requirement,
+			_(applicability),
+			frappe.db.get_value("Employee", decider, "employee_name") or decider,
+			frappe.utils.get_fullname(frappe.session.user),
+		),
+	)
 
 
 def authorization_expiry(skill: str, authorization_date) -> str | None:

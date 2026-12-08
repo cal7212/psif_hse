@@ -1,6 +1,7 @@
-# Training Matrix (TRN-700 Rev 1)
+# Training Matrix (TRN-700 Rev 2)
 
-Phase 1: the TRN-701 Employee Training Matrix, built from TRN-700 Rev 1 Appendix A.
+Phase 1: the TRN-701 Employee Training Matrix, built from TRN-700 Appendix A (Rev 2 since the
+T. Smith review: Outside Sales role, Manager codes, and the 4.9.3 conditional-course rule).
 Phase 2: training records, competency evaluations, the Qualified Trainer register and the
 Frappe Learning integration.
 Phase 2b: skills built from courses, granted by manager authorization and mirrored to the
@@ -11,7 +12,7 @@ Frappe HR Employee Skill Map.
 - **Training Requirement**: one record per course (TRN-701 Part 1 row). Course ID is the
   controlled document number (e.g. SAF-0012). Holds avenue, delivery, verification, first-due
   rule, refresher, controlled document / revision / section, and R / C codes per Training Role.
-- **Training Role**: Technician, Logistics, Customer Service, Manager. Each maps to one or more
+- **Training Role**: Technician, Logistics, Customer Service, Outside Sales, Manager. Each maps to one or more
   Designations, Departments or Employee Groups. Use Employee Groups for work that doesn't follow
   job titles (e.g. a *Respirator Users* role mapped to a *Respirator Users* group): adding someone
   to the group assigns the training, removing them drops it (training history is kept).
@@ -41,7 +42,7 @@ Frappe HR Employee Skill Map.
 
 1. Give the Training Coordinator the **Training Coordinator** role (created on migrate).
 2. Training Requirement list → **Training Matrix → Load TRN-700 Appendix A**. This creates the
-   four Training Roles and the HR, Safety and QMS courses. Technical courses are left for
+   five Training Roles and the HR, Safety and QMS courses. Technical courses are left for
    Managers to define (the Appendix A rows are illustrative).
 3. Open each **Training Role** and add the Designations or Departments it covers. Roles named
    like an existing Designation or Department are mapped automatically.
@@ -51,8 +52,15 @@ Frappe HR Employee Skill Map.
 6. Load existing training history: Data Import → Employee Training Matrix → Update Existing
    Records, setting *Completed On* (and *Certificate Expires On* for certifications) on the
    Training rows. From Phase 2, training records fill these in.
-7. Managers confirm conditional (C) courses: set *Applicability* on rows showing
-   Confirm Applicability.
+7. Conditional (C) courses (TRN-700 4.9.3): the employee's Manager decides whether each applies
+   (for a Manager, the person they report to), and the Training Coordinator records it with
+   **Confirm Conditional Courses** on the matrix, naming the Manager in *Decided By*. A Manager can
+   also enter it themselves. Rows keep who decided, who recorded it and when; Applicability cannot
+   be edited directly. A course still unconfirmed after 5 business days gets a ToDo for the
+   Manager and the Training Coordinator.
+8. Sites loaded from Rev 1: the migrate patch adds the **Outside Sales** role (codes copied from
+   Customer Service) and raises the Manager codes to Rev 2 (4.9.6: C wherever another role is R,
+   R where every other role is R). Map Outside Sales to its Designations or Departments.
 
 Courses due "upon assignment" have 0 days allowed, as in the SOP, so they show as Due on the
 day they are assigned and Overdue the day after. Raise *Days Allowed* on a course for a grace

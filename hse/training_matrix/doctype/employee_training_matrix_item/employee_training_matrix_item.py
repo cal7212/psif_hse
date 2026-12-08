@@ -15,11 +15,15 @@ class EmployeeTrainingMatrixItem(Document):
 
 		active: DF.Check
 		applicability: DF.Literal["", "Applies", "Not Applicable"]
+		applicability_decided_by: DF.Link | None
+		applicability_recorded_by: DF.Link | None
+		applicability_recorded_on: DF.Date | None
 		assigned_on: DF.Date | None
 		avenue: DF.Data | None
 		company: DF.Link | None
 		competency_evaluation: DF.Link | None
 		completed_on: DF.Date | None
+		confirm_reminded_on: DF.Date | None
 		course_title: DF.Data | None
 		department: DF.Link | None
 		development_due: DF.Date | None

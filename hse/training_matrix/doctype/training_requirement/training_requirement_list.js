@@ -20,7 +20,7 @@ frappe.listview_settings["Training Requirement"] = {
 			() =>
 				frappe.confirm(
 					__(
-						"Create the four Training Roles and the HR, Safety and QMS courses from TRN-700 Rev 1 Appendix A? Existing records are not changed."
+						"Create the five Training Roles and the HR, Safety and QMS courses from TRN-700 Rev 2 Appendix A? Existing records are not changed."
 					),
 					() =>
 						frappe

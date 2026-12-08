@@ -9,6 +9,10 @@
   "avenue",
   "requirement_code",
   "applicability",
+  "applicability_decided_by",
+  "applicability_recorded_by",
+  "applicability_recorded_on",
+  "confirm_reminded_on",
   "needed_for",
   "column_break_status",
   "status",
@@ -86,7 +90,44 @@
    "label": "Applicability",
    "options": "\nApplies\nNot Applicable",
    "depends_on": "eval:doc.requirement_code=='C'",
-   "description": "Conditional courses: the Manager confirms whether the task or hazard applies."
+   "description": "Conditional courses: the employee's Manager decides whether the task or hazard applies, and the Training Coordinator records it with Confirm Conditional Courses (TRN-700 4.9.3).",
+   "read_only": 1
+  },
+  {
+   "fieldname": "applicability_decided_by",
+   "fieldtype": "Link",
+   "label": "Applicability Decided By",
+   "options": "Employee",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.requirement_code=='C' && doc.applicability",
+   "description": "The Manager who decided (for a Manager, the person they report to). TRN-700 4.9.3."
+  },
+  {
+   "fieldname": "applicability_recorded_by",
+   "fieldtype": "Link",
+   "label": "Applicability Recorded By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.requirement_code=='C' && doc.applicability"
+  },
+  {
+   "fieldname": "applicability_recorded_on",
+   "fieldtype": "Date",
+   "label": "Applicability Recorded On",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.requirement_code=='C' && doc.applicability"
+  },
+  {
+   "fieldname": "confirm_reminded_on",
+   "fieldtype": "Date",
+   "label": "Confirm Reminder Sent",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1,
+   "description": "When the Training Coordinator and Manager were reminded that this conditional course is still unconfirmed after 5 business days (TRN-700 4.9.3)."
   },
   {
    "fieldname": "needed_for",
@@ -307,7 +348,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-24 16:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Employee Training Matrix Item",

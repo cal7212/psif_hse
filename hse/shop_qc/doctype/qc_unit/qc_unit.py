@@ -6,7 +6,7 @@ import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint, cstr, flt, now_datetime
+from frappe.utils import add_days, cint, cstr, flt, now_datetime, today
 
 from hse.quality_metrics import repair
 from hse.shop_qc import change_control, missing_parts, release, rfd, sub_assemblies
@@ -18,6 +18,7 @@ from hse.shop_qc.multi_unit import (
 	validate_unit_numbers,
 )
 from hse.shop_qc.repair_costing import SHOP_DEFAULTS, calc_repair_costing, load_shop_defaults
+from hse.shop_qc.roles import QUALITY_ROLES
 from hse.shop_qc.unit_stages import create_draft_inspections, note_stage_removals, set_qc_stages
 from hse.shop_qc.utils import LOCKED_STATUSES, update_unit_status
 
@@ -115,6 +116,7 @@ class QCUnit(Document):
 		sub_assemblies.validate_installed_in(self)
 		self.set_test_pressures()
 		self.validate_hoses()
+		self.set_customer_spec_review()
 		self.validate_pump_motor_groups()
 		self.validate_circuit_items()
 		self.set_order_documents()
@@ -122,6 +124,7 @@ class QCUnit(Document):
 		self.set_post_shipment_review()
 		self.set_repair_costing()
 		self.validate_status_change()
+		self.validate_cancelled_disposition()
 		missing_parts.validate_unit(self)
 		rfd.validate_unit(self)  # QM-144: pre-fills its Change Orders row
 		self.validate_change_orders()
@@ -229,9 +232,69 @@ class QCUnit(Document):
 				self.append(table, row)
 
 	def set_post_shipment_review(self):
+		# QM-165 4.10.1: PM / Sales calls the customer about 30 days after shipment.
+		if (self.status == "Shipped" or cint(self.shipped_under_concession)) and not self.feedback_due:
+			self.feedback_due = add_days(self.trulinx_ship_date or today(), 30)
 		if self.status == "Shipped" and not self.post_shipment_reviews:
 			for area in REVIEW_AREAS:
 				self.append("post_shipment_reviews", {"area": area})
+
+	def set_customer_spec_review(self):
+		"""QM-165 4.1.4: the Quality Manager reviews customer crimp values against the hose and
+		fitting manufacturers' limits. A change to the customer values clears the review."""
+		before = self.get_doc_before_save()
+		old = {r.name: r for r in (before.get("hoses") if before else [])}
+		is_quality = bool(set(frappe.get_roles()) & set(QUALITY_ROLES))
+		for h in self.hoses:
+			prev = old.get(h.name)
+			was = cint(prev.customer_spec_reviewed) if prev else 0
+			if h.spec_basis != CUSTOMER_SPEC:
+				h.customer_spec_reviewed = 0
+			elif cint(h.customer_spec_reviewed) != was and not is_quality:
+				frappe.throw(
+					_("Hose {0}: only the Quality Manager can set Customer Spec Reviewed.").format(
+						h.hose_tag
+					),
+					frappe.PermissionError,
+				)
+			elif was and prev and customer_spec_changed(h, prev):
+				h.customer_spec_reviewed = 0
+				frappe.msgprint(
+					_(
+						"Hose {0}: the customer spec changed, so it needs the Quality Manager's review again."
+					).format(h.hose_tag),
+					indicator="orange",
+					alert=True,
+				)
+			if not cint(h.customer_spec_reviewed):
+				h.customer_spec_reviewed_by = None
+			elif not was or not h.customer_spec_reviewed_by:
+				h.customer_spec_reviewed_by = frappe.session.user
+
+	def validate_cancelled_disposition(self):
+		"""QM-165 A.1: the Quality Manager records what happened to a cancelled unit's product."""
+		before = self.get_doc_before_save()
+		self.cancelled_disposition_notes = cstr(self.cancelled_disposition_notes).strip() or None
+		now = (self.cancelled_disposition or None, self.cancelled_disposition_notes)
+		was = (
+			(before.cancelled_disposition or None, cstr(before.cancelled_disposition_notes).strip() or None)
+			if before
+			else (None, None)
+		)
+		if now == was:
+			return
+		if not set(frappe.get_roles()) & set(QUALITY_ROLES):
+			frappe.throw(
+				_("Only the Quality Manager can record the Cancelled Unit Disposition."),
+				frappe.PermissionError,
+			)
+		if self.cancelled_disposition and self.status != "Cancelled":
+			frappe.throw(_("Cancelled Unit Disposition is only recorded on a Cancelled unit."))
+		if self.cancelled_disposition:
+			self.cancelled_disposition_by = frappe.session.user
+			self.cancelled_disposition_on = now_datetime()
+		else:
+			self.cancelled_disposition_by = self.cancelled_disposition_on = None
 
 	def validate_circuit_items(self):
 		# A circuit is a pump/motor group tag (PMG-1) or a circuit of its own, e.g. ACC on an
@@ -540,6 +603,19 @@ class QCUnit(Document):
 
 PSIF_SPEC = "PSIF Standard"
 CUSTOMER_SPEC = "Customer Spec"
+CUSTOMER_SPEC_FIELDS = ("spec_reference", "customer_cleanliness")
+CUSTOMER_SPEC_VALUES = (
+	"customer_test_pressure_psi",
+	"customer_hold_time_min",
+	"customer_crimp_diameter",
+	"customer_crimp_tolerance",
+)
+
+
+def customer_spec_changed(row, prev) -> bool:
+	return any(cstr(row.get(f)).strip() != cstr(prev.get(f)).strip() for f in CUSTOMER_SPEC_FIELDS) or any(
+		flt(row.get(f)) != flt(prev.get(f)) for f in CUSTOMER_SPEC_VALUES
+	)
 
 
 def apply_crimp_chart(h):

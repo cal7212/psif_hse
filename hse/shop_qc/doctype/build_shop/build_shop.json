@@ -14,6 +14,7 @@
   "column_break_shop",
   "quality_procedure",
   "cross_functional_release",
+  "require_inspector_skill",
   "section_cert",
   "certificate_title",
   "certificate_statement",
@@ -75,6 +76,14 @@
    "fieldname": "cross_functional_release",
    "fieldtype": "Check",
    "label": "Cross-Functional Release",
+   "permlevel": 1
+  },
+  {
+   "default": "0",
+   "description": "Final release and pressure test stages of this shop must name an Inspector Skill Required (QM-165 4.9.2).",
+   "fieldname": "require_inspector_skill",
+   "fieldtype": "Check",
+   "label": "Require Inspector Skill",
    "permlevel": 1
   },
   {
@@ -160,7 +169,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 08:00:00.000000",
+ "modified": "2026-12-08 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "Build Shop",

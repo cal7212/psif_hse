@@ -39,3 +39,5 @@ hse.patches.qms_400_alignment
 hse.patches.training_matrix_lms_batch_insights_dashboard
 hse.patches.approved_supplier_list
 hse.patches.quality_action_tables
+hse.patches.shop_qc_field_shop
+hse.patches.training_matrix_trn700_rev2

@@ -91,6 +91,7 @@
   "warranty_status",
   "failure_cause",
   "disposition",
+  "scrap_authorization",
   "section_eval_findings",
   "as_received_condition",
   "failure_analysis",
@@ -287,8 +288,15 @@
   "shipped_under_concession",
   "section_post_ship",
   "post_shipment_reviews",
+  "feedback_due",
   "review_date",
   "reviewed_by",
+  "section_cancelled",
+  "cancelled_disposition",
+  "cancelled_disposition_notes",
+  "cb_cancelled",
+  "cancelled_disposition_by",
+  "cancelled_disposition_on",
   "section_sync",
   "sync_source",
   "last_synced_on",
@@ -829,6 +837,13 @@
    "fieldtype": "Select",
    "label": "Disposition",
    "options": "\nRepair\nReplace\nReturn As-Is\nScrap"
+  },
+  {
+   "depends_on": "eval:doc.disposition=='Scrap'",
+   "description": "The customer's written authorization to scrap their unit. Required before final release (QM-165 4.4.6).",
+   "fieldname": "scrap_authorization",
+   "fieldtype": "Attach",
+   "label": "Scrap Authorization"
   },
   {
    "fieldname": "section_eval_findings",
@@ -2002,6 +2017,14 @@
    "options": "QC Post-Shipment Review"
   },
   {
+   "description": "30 days after the ship date. PM / Sales calls the customer and records the feedback (QM-165 4.10.1).",
+   "fieldname": "feedback_due",
+   "fieldtype": "Date",
+   "label": "Feedback Due",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "review_date",
    "fieldtype": "Date",
    "label": "Review Date"
@@ -2011,6 +2034,45 @@
    "fieldtype": "Link",
    "label": "Reviewed By",
    "options": "User"
+  },
+  {
+   "depends_on": "eval:doc.status=='Cancelled'",
+   "fieldname": "section_cancelled",
+   "fieldtype": "Section Break",
+   "label": "Cancelled Unit Disposition"
+  },
+  {
+   "description": "What happened to the physical product. The Quality Manager records it before an open Rework or NCR on a cancelled unit is resolved (QM-165 A.1).",
+   "fieldname": "cancelled_disposition",
+   "fieldtype": "Select",
+   "label": "Cancelled Unit Disposition",
+   "no_copy": 1,
+   "options": "\nScrap\nReturn to Stock\nRework for Stock\nReturn to Customer"
+  },
+  {
+   "fieldname": "cancelled_disposition_notes",
+   "fieldtype": "Small Text",
+   "label": "Disposition Notes",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cb_cancelled",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "cancelled_disposition_by",
+   "fieldtype": "Link",
+   "label": "Recorded By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled_disposition_on",
+   "fieldtype": "Datetime",
+   "label": "Recorded On",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "collapsible": 1,
@@ -2055,7 +2117,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-08 13:00:00.000000",
+ "modified": "2026-12-08 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit",

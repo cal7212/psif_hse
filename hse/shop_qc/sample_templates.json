@@ -2416,5 +2416,145 @@
     "requires_photo": 0
    }
   ]
+ },
+ {
+  "template_name": "Field - Pre-Test",
+  "stage": "Field - Pre-Test",
+  "items": [
+   {
+    "check_item": "Installation matches drawings",
+    "criteria": "Equipment, piping and hose runs installed per the installation drawings and the latest revision",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Hose routing and support",
+    "criteria": "Hoses routed without twist, kinks or tight bends; clamped and supported; clear of heat, edges and moving parts",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Hoses built on site",
+    "criteria": "Each hose assembled on site has its crimp diameter checked against the crimp chart; record the hose tags and readings",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 1
+   },
+   {
+    "check_item": "Fitting make-up",
+    "criteria": "Fittings and flanges made up and torqued per the manufacturer; no damaged threads or seals",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Cleanliness",
+    "criteria": "Lines flushed or capped during installation; no contamination entered the system",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Fluid",
+    "criteria": "Reservoir filled with the specified fluid through a filter; record fluid type and amount",
+    "is_critical": 0,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 1
+   },
+   {
+    "check_item": "Electrical connections",
+    "criteria": "Motor and control wiring connected and checked by a qualified electrician; rotation checked",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Lockout and site safety",
+    "criteria": "Lockout applied as required; customer site permits and area safety in place before start-up",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Photos",
+    "criteria": "Photos of the completed installation before start-up",
+    "is_critical": 0,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   }
+  ]
+ },
+ {
+  "template_name": "Field - Test",
+  "stage": "Field - Test",
+  "items": [
+   {
+    "check_item": "Test pressure",
+    "criteria": "System pressurized to the test pressure in the test procedure; record pressure and hold time",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 1
+   },
+   {
+    "check_item": "Leak check",
+    "criteria": "No leakage at any joint, fitting, hose end or seal during and after the hold",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Relief and pressure settings",
+    "criteria": "Relief and pressure settings verified at the site; record the as-set values",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 1
+   },
+   {
+    "check_item": "Function test",
+    "criteria": "Every function operated through its full range as the test procedure requires; no abnormal noise, heat or vibration",
+    "is_critical": 1,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Customer witness",
+    "criteria": "Witness names recorded under Witnessed By, or the customer's written waiver attached, where witnessing is required",
+    "is_critical": 0,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Area left clean",
+    "criteria": "Site cleaned up; fluid spills removed; guards and covers refitted",
+    "is_critical": 0,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   },
+   {
+    "check_item": "Final photos",
+    "criteria": "Photos of the installed and tested system",
+    "is_critical": 0,
+    "requires_photo": 0,
+    "numeric": 0,
+    "record_text": 0
+   }
+  ]
  }
 ]

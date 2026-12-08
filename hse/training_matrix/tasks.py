@@ -25,6 +25,12 @@ def refresh_all_matrices():
 		process_overdue()
 	except Exception:
 		frappe.log_error(title=_("Training overdue notices failed"))
+	try:
+		from hse.training_matrix.notifications import remind_unconfirmed
+
+		remind_unconfirmed()  # TRN-700 4.9.3
+	except Exception:
+		frappe.log_error(title=_("Conditional course reminders failed"))
 
 
 def write_monthly_snapshot(on_date=None):

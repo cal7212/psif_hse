@@ -38,6 +38,19 @@ class TestSampleTemplates(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Build Shop", "Light Assembly", "inspection_prefix"), "LAI")
 		self.assertFalse(frappe.db.exists("Build Shop", "Small Assembly"))
 
+	def test_field_shop_seeded(self):
+		"""QM-165 4.18: the Field shop with its pre-test and test stages and sample checklists."""
+		self.assertEqual(frappe.db.get_value("Build Shop", "Field", "inspection_prefix"), "FLD")
+		self.assertEqual(
+			frappe.get_all("QC Stage", filters={"shop": "Field"}, pluck="name", order_by="sequence asc"),
+			["Field - Pre-Test", "Field - Test"],
+		)
+		self.assertEqual(frappe.db.get_value("QC Stage", "Field - Test", "is_final_release"), 1)
+		created = create_sample_templates(stages=("Field - Pre-Test", "Field - Test"))
+		self.assertTrue(set(created) <= {"Field - Pre-Test", "Field - Test"})
+		for name in ("Field - Pre-Test", "Field - Test"):
+			self.assertTrue(frappe.db.exists("QC Inspection Template", name))
+
 	def test_template_choice_by_product_type(self):
 		from hse.shop_qc.utils import get_default_template
 

@@ -70,6 +70,7 @@ window.hse_stage_fpy_dialog = function (listview) {
 				fieldname: "target",
 				fieldtype: "Percent",
 				label: __("Target first-pass yield (%)"),
+				default: 85, // QM-165 4.10.2: 85% per stage to start
 				description: __(
 					"Leave blank to record the values without Pass/Fail. You can change each stage's target on the goal later."
 				),

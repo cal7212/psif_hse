@@ -58,6 +58,9 @@
   "section_sign",
   "test_report",
   "remarks",
+  "witnessed_by",
+  "witness_waived",
+  "witness_waiver",
   "cancel_reason",
   "accepted_under_concession",
   "column_break_s",
@@ -431,6 +434,24 @@
    "label": "Remarks"
   },
   {
+   "description": "Customer witnesses: names and companies (QM-165 4.2.10).",
+   "fieldname": "witnessed_by",
+   "fieldtype": "Small Text",
+   "label": "Witnessed By"
+  },
+  {
+   "description": "The customer waived witnessing in writing.",
+   "fieldname": "witness_waived",
+   "fieldtype": "Check",
+   "label": "Witness Waived"
+  },
+  {
+   "depends_on": "witness_waived",
+   "fieldname": "witness_waiver",
+   "fieldtype": "Attach",
+   "label": "Customer Witness Waiver"
+  },
+  {
    "allow_on_submit": 1,
    "depends_on": "eval:doc.cancel_reason || doc.docstatus == 2",
    "description": "Required to cancel a Rejected inspection (QM-165 4.5.3). Entered when the inspection is cancelled.",
@@ -470,7 +491,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-08 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Inspection",

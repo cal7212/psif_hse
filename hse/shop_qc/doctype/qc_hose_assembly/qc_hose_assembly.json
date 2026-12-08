@@ -34,7 +34,9 @@
   "column_break_customer",
   "customer_crimp_diameter",
   "customer_crimp_tolerance",
-  "customer_cleanliness"
+  "customer_cleanliness",
+  "customer_spec_reviewed",
+  "customer_spec_reviewed_by"
  ],
  "fields": [
   {
@@ -229,11 +231,26 @@
    "fieldtype": "Data",
    "label": "Customer ISO 4406 Cleanliness",
    "description": "e.g. 16/14/11. Blank uses the PSIF value."
+  },
+  {
+   "depends_on": "eval:doc.spec_basis=='Customer Spec'",
+   "description": "Quality Manager: the customer values are within the hose and fitting manufacturers' limits (QM-165 4.1.4). Cleared when the customer values change.",
+   "fieldname": "customer_spec_reviewed",
+   "fieldtype": "Check",
+   "label": "Customer Spec Reviewed"
+  },
+  {
+   "depends_on": "customer_spec_reviewed",
+   "fieldname": "customer_spec_reviewed_by",
+   "fieldtype": "Link",
+   "label": "Reviewed By",
+   "options": "User",
+   "read_only": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-10-06 14:30:00.000000",
+ "modified": "2026-12-08 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Hose Assembly",

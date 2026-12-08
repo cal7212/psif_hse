@@ -8,11 +8,14 @@
 - PSIF IMS Email Settings switches each of these emails on or off.
 - On the first Monday of each month, every manager gets their team's report and the company-wide
   report goes to the report recipients (the escalation recipients when none are set).
+- TRN-700 4.9.3: a conditional (C) course still unconfirmed 5 business days after it was assigned
+  gets a ToDo for the employee's Manager, who decides, and the Training Coordinator, who records it.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import (
+	add_days,
 	add_months,
 	date_diff,
 	escape_html,
@@ -31,6 +34,8 @@ from hse.training_matrix.skills import manager_users
 MATRIX = "Employee Training Matrix"
 ITEM = "Employee Training Matrix Item"
 DEFAULT_ROLE = "HR Manager"
+TRAINING_COORDINATOR = "Training Coordinator"
+CONFIRM_BUSINESS_DAYS = 5  # TRN-700 4.9.3
 
 
 # ---------------------------------------------------------------- recipients
@@ -144,6 +149,54 @@ def process_overdue(on_date=None) -> None:
 			)
 	for r in due:
 		frappe.db.set_value(ITEM, r.name, "escalated_on", on_date, update_modified=False)
+
+
+# ---------------------------------------------------------------- conditional courses (4.9.3)
+def business_days_between(start, end) -> int:
+	"""Weekdays after start up to and including end."""
+	start, end = getdate(start), getdate(end)
+	days, current = 0, start
+	while current < end:
+		current = add_days(current, 1)
+		if current.weekday() < 5:
+			days += 1
+	return days
+
+
+def remind_unconfirmed(on_date=None) -> None:
+	"""Daily: a conditional course still at Confirm Applicability 5 business days after it was
+	assigned gets one ToDo for the employee's Manager and the Training Coordinator (TRN-700 4.9.3)."""
+	on_date = getdate(on_date or today())
+	rows = frappe.get_all(
+		ITEM,
+		filters={
+			"parenttype": MATRIX,
+			"active": 1,
+			"status": st.CONFIRM,
+			"assigned_on": ["is", "set"],
+			"confirm_reminded_on": ["is", "not set"],
+		},
+		fields=["name", "parent", "employee_name", "training_requirement", "assigned_on"],
+		order_by="parent asc, training_requirement asc",
+	)
+	late: dict[str, list] = {}
+	for r in rows:
+		if business_days_between(r.assigned_on, on_date) >= CONFIRM_BUSINESS_DAYS:
+			late.setdefault(r.parent, []).append(r)
+	if not late:
+		return
+	coordinators = users_with_roles([TRAINING_COORDINATOR])
+	for matrix, items in late.items():
+		_assign(
+			sorted(set(manager_users(matrix)) | coordinators),
+			MATRIX,
+			matrix,
+			_(
+				"Confirm the conditional courses for {0}: {1}. The Manager decides whether each applies; the Training Coordinator records it with Confirm Conditional Courses (TRN-700 4.9.3)."
+			).format(items[0].employee_name, ", ".join(r.training_requirement for r in items)),
+		)
+		for r in items:
+			frappe.db.set_value(ITEM, r.name, "confirm_reminded_on", on_date, update_modified=False)
 
 
 # ---------------------------------------------------------------- monthly report

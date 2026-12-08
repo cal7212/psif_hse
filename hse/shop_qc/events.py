@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 
-from hse.shop_qc.utils import update_unit_status
+from hse.shop_qc.utils import cancelled_unit_disposition, unit_is_cancelled, update_unit_status
 
 
 def validate(doc, method=None):
@@ -12,13 +12,26 @@ def validate(doc, method=None):
 	fix is documented, verified, and an Accepted re-inspection exists where its disposition
 	closes on one (QM-165 A.6: not for Other, nor Scrap and Remake with a replacement unit)."""
 	set_reinspect_stages(doc)
-	if not doc.get("qc_inspection") or doc.status != "Resolved":
+	if doc.status != "Resolved":
+		return
+	# QM-165 A.1: a cancelled unit's records close on the product's recorded disposition.
+	cancelled = unit_is_cancelled(doc.get("qc_unit"))
+	before = doc.get_doc_before_save()
+	resolving = not before or before.status != "Resolved"
+	if cancelled and resolving and not cancelled_unit_disposition(doc.qc_unit):
+		frappe.throw(
+			_(
+				"QC Unit {0} is Cancelled. The Quality Manager records its Cancelled Unit Disposition before this record is resolved."
+			).format(frappe.bold(doc.qc_unit)),
+			title=_("Resolution Blocked"),
+		)
+	if not doc.get("qc_inspection"):
 		return
 
 	from hse.quality_metrics.dispositions import reinspection_required
 
 	rework = doc.get("record_type") == "Rework"
-	reinspect = reinspection_required(doc)  # QM-165 A.6: by disposition
+	reinspect = reinspection_required(doc) and not cancelled  # QM-165 A.6: by disposition
 	required = {
 		"corrective_action": _("Rework Performed") if rework else _("Correction"),
 		"verified_by": _("Inspected By"),

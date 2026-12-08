@@ -11,13 +11,14 @@ Stages ticked "All Parts Present" (the test stages) cannot be completed while a 
 
 import frappe
 from frappe import _
-from frappe.utils import cstr, escape_html, flt, format_datetime, now_datetime
+from frappe.utils import cint, cstr, escape_html, flt, format_datetime, now_datetime, today
 
 from hse.quality_metrics.rework import REWORK, description_values
 
 TABLE = "missing_parts"
 CHILD = "QC Missing Part"
 OPEN = "Open"
+NOT_ON_BOM = "Not on BOM"  # a BOM error: raises a Pending change order for the BOM owner (QM-165 4.16.1)
 # Fields a check can change on a line; stamps follow from them.
 EDIT_FIELDS = ("item_description", "part_number", "qty", "reason", "remarks", "found", "found_on", "found_by")
 COPY_FIELDS = (
@@ -29,6 +30,7 @@ COPY_FIELDS = (
 	"reported_on",
 	"reported_by",
 	"non_conformance",
+	"change_order",
 )
 
 
@@ -91,6 +93,81 @@ def validate_unit(unit) -> None:
 	before = unit.get_doc_before_save()
 	old = {r.name: r for r in before.get(TABLE)} if before else {}
 	stamp_rows(unit.get(TABLE), old, current_employee())
+	used = {cstr(r.co_no).strip().upper() for r in unit.get("change_orders")}
+	for row in unit.get(TABLE):
+		if row.reason == NOT_ON_BOM and not row.change_order and cstr(row.item_description).strip():
+			values = bom_change_order(row, used)
+			unit.append("change_orders", values)
+			row.change_order = values["co_no"]
+
+
+def bom_change_order(part, used: set) -> dict:
+	"""A Pending change order for the BOM owner to add a part that was needed but not on the BOM."""
+	n = 1
+	while f"BOM-{n:02d}" in used:
+		n += 1
+	co_no = f"BOM-{n:02d}"
+	used.add(co_no)
+	reporter = (
+		frappe.db.get_value("Employee", part.reported_by, "employee_name")
+		if part.get("reported_by")
+		else None
+	)
+	where = part.get("reported_stage") or part.get("reported_inspection")
+	description = _("BOM correction: {0} is needed but not on the BOM.").format(_part_label(part))
+	if where:
+		description += " " + _("Reported at {0}.").format(where)
+	return {
+		"co_no": co_no,
+		"co_date": today(),
+		"source": "Engineering & Design",
+		"change_type": "Design",
+		"status": "Pending",
+		"requested_by": reporter,
+		"description": description,
+		"notes": _("Raised from the missing parts list (QM-165 4.16.1). The BOM owner corrects the BOM."),
+	}
+
+
+def add_bom_change_orders(qc_unit: str) -> bool:
+	"""Parts saved straight to the unit from an inspection: add their change orders the same way."""
+	parts = frappe.get_all(
+		CHILD,
+		filters={
+			"parenttype": "QC Unit",
+			"parent": qc_unit,
+			"parentfield": TABLE,
+			"reason": NOT_ON_BOM,
+			"change_order": ("is", "not set"),
+		},
+		fields=["name", *COPY_FIELDS],
+		order_by="idx asc",
+	)
+	parts = [p for p in parts if cstr(p.item_description).strip()]
+	if not parts:
+		return False
+	existing = frappe.get_all(
+		"QC Change Order",
+		filters={"parenttype": "QC Unit", "parent": qc_unit, "parentfield": "change_orders"},
+		fields=["co_no", "idx"],
+	)
+	used = {cstr(r.co_no).strip().upper() for r in existing}
+	idx = max([cint(r.idx) for r in existing] or [0]) + 1
+	for p in parts:
+		values = bom_change_order(p, used)
+		frappe.get_doc(
+			{
+				"doctype": "QC Change Order",
+				"parenttype": "QC Unit",
+				"parent": qc_unit,
+				"parentfield": "change_orders",
+				"idx": idx,
+				**values,
+			}
+		).db_insert()
+		frappe.db.set_value(CHILD, p.name, "change_order", values["co_no"], update_modified=False)
+		idx += 1
+	return True
 
 
 def on_update_unit(unit) -> None:
@@ -179,6 +256,7 @@ def sync_from_inspection(insp) -> None:
 		line.db_update()
 		changed = True
 	if changed:
+		add_bom_change_orders(insp.qc_unit)
 		# Bump the unit's modified so an older open copy of the unit form cannot overwrite the list.
 		frappe.db.set_value("QC Unit", insp.qc_unit, "modified_by", frappe.session.user)
 		sync_ncr(insp.qc_unit, procedure=insp.quality_procedure)
@@ -346,8 +424,13 @@ def parts_table(qc_unit: str, parts) -> str:
 
 
 def validate_ncr_closure(doc, method=None) -> None:
-	"""An NCR or Rework carrying missing parts can be resolved only once every part is Found."""
+	"""An NCR or Rework carrying missing parts can be resolved only once every part is Found,
+	or once a cancelled unit's product disposition is recorded (QM-165 A.1)."""
 	if doc.status != "Resolved" or doc.is_new():
+		return
+	from hse.shop_qc.utils import cancelled_unit_disposition
+
+	if doc.get("qc_unit") and cancelled_unit_disposition(doc.qc_unit):
 		return
 	missing = frappe.get_all(
 		CHILD,

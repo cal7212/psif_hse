@@ -11,6 +11,19 @@ from frappe import _
 from frappe.utils import cstr, flt, get_datetime
 
 LOCKED_STATUSES = ("Shipped", "Cancelled")  # set by the TrulinX sync; QC does not override
+
+
+def unit_is_cancelled(qc_unit: str | None) -> bool:
+	return bool(qc_unit) and frappe.db.get_value("QC Unit", qc_unit, "status") == "Cancelled"
+
+
+def cancelled_unit_disposition(qc_unit: str | None) -> str | None:
+	"""The product disposition recorded on a Cancelled unit (QM-165 A.1), or None."""
+	if not unit_is_cancelled(qc_unit):
+		return None
+	return frappe.db.get_value("QC Unit", qc_unit, "cancelled_disposition") or None
+
+
 STAGE_FIELDS = [
 	"name",
 	"sequence",

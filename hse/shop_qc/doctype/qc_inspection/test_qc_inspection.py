@@ -1864,6 +1864,179 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			"Cancelled",
 		)
 
+	def test_inspector_skill_required_on_release_stages(self):
+		"""QM-165 4.9.2: with Require Inspector Skill, final release and pressure test stages name a skill."""
+		shop = frappe.get_doc("Build Shop", SHOP)
+		shop.require_inspector_skill = 1
+		with self.assertRaisesRegex(frappe.ValidationError, "_T Release"):
+			shop.save()  # its release stage has no skill yet
+		frappe.db.set_value("Build Shop", SHOP, "require_inspector_skill", 1)
+		self.addCleanup(frappe.db.set_value, "Build Shop", SHOP, "require_inspector_skill", 0)
+		with self.assertRaisesRegex(frappe.ValidationError, "Inspector Skill"):
+			frappe.get_doc("QC Stage", "_T Release").save()
+		self.make("_T Assembly")
+		self.make("_T Test", reading=3000)
+		with self.assertRaisesRegex(frappe.ValidationError, "Inspector Skill"):
+			self.make("_T Release")
+
+	def test_required_documents_need_file_path(self):
+		"""QM-165 4.3.2: Required documents are on the shared drive (File Path) before release."""
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.construction_documents[0].required = "Yes"
+		unit.save()
+		self.make("_T Assembly")
+		self.make("_T Test", reading=3000)
+		release = self.make("_T Release", submit=False)
+		with self.assertRaisesRegex(frappe.ValidationError, "File Path"):
+			release.submit()
+		unit.reload()
+		unit.construction_documents[0].file_path = "M:\\Jobs\\_T\\drawings.pdf"
+		unit.save()
+		release.reload()
+		release.submit()
+		self.assertEqual(self.status(), "Released")
+
+	def test_scrap_needs_customer_authorization(self):
+		"""QM-165 4.4.6: scrapping a customer's unit needs their written authorization."""
+		unit = frappe.get_doc(
+			{
+				"doctype": "QC Unit",
+				"shop": SHOP,
+				"product_type": "Power Unit",
+				"job_type": "Repair",
+				"rga_number": "_t101",
+				"model": "HPU-30-460-3",
+				"company": self.company,
+				"received_date": frappe.utils.nowdate(),
+				"reported_problem": "Cracked reservoir",
+				"relief_setting_psi": 3000,
+			}
+		).insert()
+		self.make("_T Assembly", unit=unit.name)
+		self.make("_T Test", unit=unit.name, reading=3000)
+		frappe.db.set_value(
+			"QC Unit",
+			unit.name,
+			{"failure_cause": "Other", "work_performed": "Not repaired", "disposition": "Scrap"},
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, "Scrap Authorization"):
+			self.make("_T Release", unit=unit.name)
+		frappe.db.set_value("QC Unit", unit.name, "scrap_authorization", "/files/_t_scrap_ok.pdf")
+		self.make("_T Release", unit=unit.name)
+		self.assertEqual(frappe.db.get_value("QC Unit", unit.name, "status"), "Released")
+
+	def test_feedback_due_after_shipment(self):
+		"""QM-165 4.10.1: PM / Sales calls the customer 30 days after shipment."""
+		from hse.shop_qc.manual_units import set_manual_unit_status
+
+		self.make("_T Assembly")
+		self.make("_T Test", reading=3000)
+		self.make("_T Release")
+		frappe.db.set_value("QC Unit", WO, "sync_source", "Manual")
+		set_manual_unit_status(WO, "Shipped", "2026-12-01", "Delivered")
+		self.assertEqual(str(frappe.db.get_value("QC Unit", WO, "feedback_due")), "2026-12-31")
+
+	def test_not_on_bom_part_raises_change_order(self):
+		"""QM-165 4.16.1: a part not on the BOM is a BOM error with a Pending change order."""
+		from hse.shop_qc.change_control import open_change_orders
+
+		asm = self.make("_T Assembly", submit=False)
+		asm.append(
+			"missing_parts",
+			{"item_description": "Return filter", "part_number": "_T-RF-1", "qty": 1, "reason": "Not on BOM"},
+		)
+		asm.save()
+		unit = frappe.get_doc("QC Unit", WO)
+		self.assertEqual(unit.missing_parts[0].change_order, "BOM-01")
+		row = unit.change_orders[0]
+		self.assertEqual((row.co_no, row.status, row.source), ("BOM-01", "Pending", "Engineering & Design"))
+		self.assertIn("_T-RF-1", row.description)
+		unit.append(
+			"missing_parts",
+			{"item_description": "Gauge snubber", "part_number": "_T-GS-1", "qty": 1, "reason": "Not on BOM"},
+		)
+		unit.save()
+		self.assertEqual([r.co_no for r in unit.change_orders], ["BOM-01", "BOM-02"])
+		self.assertEqual(unit.missing_parts[1].change_order, "BOM-02")
+		unit.save()  # no duplicates on a later save
+		self.assertEqual(len(unit.change_orders), 2)
+		self.assertEqual(open_change_orders(WO), ["BOM-01 (pending approval)", "BOM-02 (pending approval)"])
+
+	def test_cancelled_unit_disposition_closes_records(self):
+		"""QM-165 A.1: a cancelled unit's open Rework closes once its product disposition is recorded."""
+		asm = self.make("_T Assembly", submit=False)
+		asm.append(
+			"missing_parts",
+			{"item_description": "Relief valve", "part_number": "_T-RV-1", "qty": 1, "reason": "Missing"},
+		)
+		asm.save()
+		rw = frappe.db.get_value(
+			"QC Missing Part", {"parenttype": "QC Unit", "parent": WO}, "non_conformance"
+		)
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.cancelled_disposition = "Scrap"
+		with self.assertRaisesRegex(frappe.ValidationError, "Cancelled unit"):
+			unit.save()  # only on a Cancelled unit
+		frappe.db.set_value("QC Unit", WO, "status", "Cancelled")
+		nc = frappe.get_doc("Nonconformance Report", rw)
+		nc.update({"status": "Resolved", "rw_quality_verification": "Accept", **EVAL_NO})
+		with self.assertRaisesRegex(frappe.ValidationError, "Cancelled Unit Disposition"):
+			nc.save()
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.cancelled_disposition = "Return to Stock"
+		unit.cancelled_disposition_notes = "Frame and pump returned to stock"
+		unit.save()
+		self.assertEqual(unit.cancelled_disposition_by, frappe.session.user)
+		nc = frappe.get_doc("Nonconformance Report", rw)
+		nc.update({"status": "Resolved", "rw_quality_verification": "Accept", **EVAL_NO})
+		nc.save()  # the part was never found; the disposition closes it
+		self.assertEqual(frappe.db.get_value("Nonconformance Report", rw, "status"), "Resolved")
+
+	def test_customer_spec_review_and_witness(self):
+		"""QM-165 4.1.4 and 4.2.10: customer crimp values are reviewed, and an F.A.T. test records
+		its witnesses or the customer's waiver."""
+		unit = self.make_hose_unit()
+		unit.hoses[0].update(
+			{
+				"spec_basis": "Customer Spec",
+				"spec_reference": "CUST-HS-100 Rev C",
+				"customer_crimp_diameter": 1.0,
+			}
+		)
+		unit.save()
+		self.assertEqual(unit.hoses[0].customer_spec_reviewed, 0)
+		good = {
+			"crimp_a": 1.0,
+			"crimp_b": 1.0,
+			"pressure_reached": 6100,
+			"hold_actual_min": 10,
+			"leak_check": "No Leak",
+		}
+		test = self.make(
+			"_T Hose Test", unit=HOSE_WO, submit=False, hose_values={"_TH-1": good, "_TH-2": good}
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, "_TH-1"):
+			test.submit()
+		unit.reload()
+		unit.hoses[0].customer_spec_reviewed = 1
+		unit.save()
+		self.assertEqual(unit.hoses[0].customer_spec_reviewed_by, frappe.session.user)
+		unit.hoses[0].customer_crimp_diameter = 1.005
+		unit.save()
+		self.assertEqual(unit.hoses[0].customer_spec_reviewed, 0)  # changed values: review again
+		unit.hoses[0].customer_spec_reviewed = 1
+		unit.save()
+
+		frappe.db.set_value("QC Unit", HOSE_WO, "test_operational", 1)
+		test.reload()
+		with self.assertRaisesRegex(frappe.ValidationError, "Witness"):
+			test.submit()
+		test.reload()
+		test.update({"witnessed_by": "J. Smith, customer QA", "test_report": "/files/_t_fat_signed.pdf"})
+		test.save()
+		test.submit()
+		self.assertEqual(test.status, "Accepted")
+
 	def test_compensator_judged_on_its_own_tolerance(self):
 		self.set_pmgs([{"relief_setting_psi": 3000, "compensator_setting_psi": 2000}])
 		row = build_pmg_tests(WO)[0]

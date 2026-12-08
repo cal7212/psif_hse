@@ -1,4 +1,4 @@
-<!-- TRN-701 Part 1 print: PSIF header, the role grid, and the hours totals (TRN-700 Rev 1 Appendix A). -->
+<!-- TRN-701 Part 1 print: PSIF header, the role grid, and the hours totals (TRN-700 Rev 2 Appendix A). -->
 <style>
 	.trn701 { font-size: 9px; color: #000; }
 	.trn701 table { width: 100%; border-collapse: collapse; }
@@ -28,7 +28,7 @@
 	</table>
 	<h1>{%= __("TRN-701 Training Requirements Matrix (by Role)") %}</h1>
 	<div class="meta">
-		{%= __("TRN-700 Rev 1 Appendix A, Part 1") %} &middot; {%= __("Printed") %} {%= frappe.datetime.str_to_user(frappe.datetime.get_today()) %}
+		{%= __("TRN-700 Rev 2 Appendix A, Part 1") %} &middot; {%= __("Printed") %} {%= frappe.datetime.str_to_user(frappe.datetime.get_today()) %}
 		{% if (filters.avenue) { %} &middot; {%= __("Avenue") %}: {%= esc(filters.avenue) %}{% } %}
 		{% if (filters.training_role) { %} &middot; {%= __("Training Role") %}: {%= esc(filters.training_role) %}{% } %}
 	</div>

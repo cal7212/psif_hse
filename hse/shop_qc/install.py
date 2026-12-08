@@ -18,6 +18,7 @@ SHOPS = [
 	("Light Assembly", "LAI", "Light Assembly Quality Control Certificate"),
 	("Hose", "HOS", "Hose Assembly Test Certificate"),
 	("Repair", "RPR", "Repair QC Report"),
+	("Field", "FLD", "Field Installation Test Record"),  # QM-165 4.18: installations at customer sites
 ]
 REPAIR_SHOP = "Repair"  # RGA work of every product type; units here are always Job Type Repair
 
@@ -69,6 +70,11 @@ DEFAULT_STAGES = {
 		("Repair - Repair Work", 30, 1, 1, 0, 0),
 		("Repair - Test", 40, 1, 1, 0, 1),
 		("Repair - Final Release", 50, 1, 1, 1, 0),
+	],
+	# QM-165 4.18: hoses, fittings and piping assembled at the customer's site.
+	("Field", "New Build"): [
+		("Field - Pre-Test", 10, 1, 1, 0, 0),
+		("Field - Test", 20, 1, 1, 1, 0),
 	],
 }
 
@@ -167,12 +173,15 @@ def make_default_stages():
 			).insert(ignore_permissions=True)
 
 
-def create_sample_templates(quality_procedure: str = "QC Inspection", update_unused: bool = False):
+def create_sample_templates(
+	quality_procedure: str = "QC Inspection", update_unused: bool = False, stages: tuple | None = None
+):
 	"""Run once by hand:
 	bench --site <site> execute hse.shop_qc.install.create_sample_templates
 	Creates the Quality Procedure (if missing) and the sample templates for the default stages.
 	Existing templates are left alone, except with update_unused=True: a sample template that no
-	inspection uses and that only Administrator has touched gets the current sample items."""
+	inspection uses and that only Administrator has touched gets the current sample items.
+	With stages, only the sample templates for those stages are considered."""
 	if not frappe.db.exists("Quality Procedure", quality_procedure):
 		frappe.get_doc(
 			{
@@ -184,6 +193,8 @@ def create_sample_templates(quality_procedure: str = "QC Inspection", update_unu
 	data = json.loads((Path(__file__).parent / "sample_templates.json").read_text())
 	created = []
 	for t in data:
+		if stages is not None and t["stage"] not in stages:
+			continue
 		if not frappe.db.exists("QC Stage", t["stage"]):
 			continue
 		if frappe.db.exists("QC Inspection Template", t["template_name"]):
