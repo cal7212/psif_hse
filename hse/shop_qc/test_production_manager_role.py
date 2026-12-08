@@ -13,7 +13,7 @@ from frappe.tests import UnitTestCase
 
 from hse.quality_metrics import ncr
 from hse.shop_qc import change_control, release
-from hse.shop_qc.roles import MANUFACTURING_MANAGER, PRODUCTION_MANAGER
+from hse.shop_qc.roles import MANUFACTURING_MANAGER, OPERATIONS_MANAGER, PRODUCTION_MANAGER
 
 APP = Path(__file__).parent.parent
 RIGHTS = ("read", "write", "create", "delete", "submit", "cancel", "amend", "report", "export", "print")
@@ -52,6 +52,20 @@ class UnitTestProductionManagerRole(UnitTestCase):
 		self.assertEqual(set(mm), set(pm))
 		for name, d in mm.items():
 			self.assertEqual(rights(d, PRODUCTION_MANAGER), rights(d, MANUFACTURING_MANAGER), name)
+
+	def test_operations_manager_has_production_manager_rights(self):
+		"""QM-165 §2.3 / A.1: the Operations Manager has the same Shop QC rights."""
+		pm, om = doctypes_with(PRODUCTION_MANAGER), doctypes_with(OPERATIONS_MANAGER)
+		shop_qc = {n for n, d in pm.items() if d.get("module") in ("Shop QC",)} | {"Measuring Instrument"}
+		self.assertTrue(shop_qc <= set(om), shop_qc - set(om))
+		for name in shop_qc:
+			for level in (0, 1):
+				self.assertEqual(
+					rights(om[name], OPERATIONS_MANAGER, level),
+					rights(pm[name], PRODUCTION_MANAGER, level),
+					name,
+				)
+		self.assertIn(OPERATIONS_MANAGER, ncr.OPERATIONS_AUTH_ROLES)
 
 	def test_measuring_instruments_read_only(self):
 		d = doctypes_with(PRODUCTION_MANAGER)["Measuring Instrument"]

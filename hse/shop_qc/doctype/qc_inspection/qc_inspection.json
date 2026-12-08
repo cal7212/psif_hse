@@ -64,7 +64,8 @@
   "cancel_reason",
   "accepted_under_concession",
   "column_break_s",
-  "signature",
+  "entered_for_reason",
+  "submitted_by",
   "amended_from"
  ],
  "fields": [
@@ -421,7 +422,7 @@
   {
    "fieldname": "section_sign",
    "fieldtype": "Section Break",
-   "label": "Sign-off"
+   "label": "Completion"
   },
   {
    "fieldname": "test_report",
@@ -475,9 +476,20 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "signature",
-   "fieldtype": "Signature",
-   "label": "Inspector Signature"
+   "description": "Only when the Quality Manager or Production Manager submits for another inspector, for example paper records entered after an IMS outage (QM-165 4.2.11).",
+   "fieldname": "entered_for_reason",
+   "fieldtype": "Small Text",
+   "label": "Entered for Another Inspector: Reason",
+   "no_copy": 1
+  },
+  {
+   "description": "The login that completed the inspection.",
+   "fieldname": "submitted_by",
+   "fieldtype": "Link",
+   "label": "Submitted By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
   },
   {
    "fieldname": "amended_from",
@@ -491,7 +503,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 16:00:00.000000",
+ "modified": "2026-12-08 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Inspection",
@@ -551,6 +563,20 @@
    "read": 1,
    "report": 1,
    "role": "Production Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Operations Manager",
    "share": 1,
    "submit": 1,
    "write": 1

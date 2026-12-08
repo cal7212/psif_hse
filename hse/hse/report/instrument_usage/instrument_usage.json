@@ -8,7 +8,7 @@
  "filters": [],
  "is_standard": "Yes",
  "letter_head": "",
- "modified": "2026-12-08 08:00:00.000000",
+ "modified": "2026-12-08 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "Instrument Usage",
@@ -38,6 +38,9 @@
   },
   {
    "role": "Maintenance User"
+  },
+  {
+   "role": "Operations Manager"
   }
  ]
 }

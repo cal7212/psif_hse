@@ -387,6 +387,9 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				.insert()
 				.name
 			)
+		# QM-165 4.2.11: inspections are completed by the logged-in inspector.
+		frappe.db.set_value("Employee", {"user_id": "Administrator"}, "user_id", None)
+		frappe.db.set_value("Employee", cls.employee, "user_id", "Administrator")
 
 	def clear_unit(self, unit):
 		if not frappe.db.exists("QC Unit", unit):
@@ -2036,6 +2039,38 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		test.save()
 		test.submit()
 		self.assertEqual(test.status, "Accepted")
+
+	def test_inspected_by_is_the_submitter(self):
+		"""QM-165 4.2.11: Inspected By is the person submitting; the Quality Manager or Production
+		Manager may submit for someone else with a reason."""
+		from unittest.mock import patch
+
+		other = frappe.get_doc(
+			{
+				"doctype": "Employee",
+				"first_name": "_Test Other Inspector",
+				"gender": ensure_gender(),
+				"date_of_birth": "1990-01-01",
+				"date_of_joining": "2020-01-01",
+				"company": self.company,
+				"status": "Active",
+			}
+		).insert()
+		doc = self.make("_T Assembly", submit=False, inspected_by=other.name)
+		with patch("frappe.get_roles", return_value=["Manufacturing User"]):
+			with self.assertRaisesRegex(frappe.ValidationError, "own login"):
+				doc.submit()
+		doc.reload()
+		with self.assertRaisesRegex(frappe.ValidationError, "reason"):
+			doc.submit()  # Administrator holds System Manager: allowed, but only with a reason
+		doc.reload()
+		doc.entered_for_reason = "Paper checklist entered after an IMS outage"
+		doc.save()
+		doc.submit()
+		self.assertEqual(doc.submitted_by, frappe.session.user)
+		own = self.make("_T Test", reading=3000)  # own Employee record: no reason needed
+		self.assertFalse(own.entered_for_reason)
+		self.assertNotIn("signature", [f.fieldname for f in frappe.get_meta("QC Inspection").fields])
 
 	def test_compensator_judged_on_its_own_tolerance(self):
 		self.set_pmgs([{"relief_setting_psi": 3000, "compensator_setting_psi": 2000}])

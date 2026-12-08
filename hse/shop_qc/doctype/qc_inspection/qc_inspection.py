@@ -28,7 +28,7 @@ from hse.hse.instruments import (
 from hse.shop_qc import change_control, missing_parts, sub_assemblies
 from hse.shop_qc.doctype.qc_stage.qc_stage import needs_inspector_skill, shop_requires_skill
 from hse.shop_qc.doctype.qc_unit.qc_unit import CUSTOMER_SPEC, format_iso_code, hose_spec, iso_within
-from hse.shop_qc.roles import CANCEL_REJECTED_ROLES
+from hse.shop_qc.roles import CANCEL_REJECTED_ROLES, ENTER_FOR_OTHERS_ROLES
 from hse.shop_qc.unit_stages import get_unit_stage_selection
 from hse.shop_qc.utils import (
 	LOCKED_STATUSES,
@@ -685,6 +685,7 @@ class QCInspection(Document):
 	def before_submit(self):
 		if not self.inspected_by:
 			frappe.throw(_("Enter Inspected By before completing the inspection."))
+		self.check_inspected_by()
 		self.check_readings_complete()
 		self.fill_missing_check_stamps()
 		self.check_test_equipment()
@@ -701,6 +702,28 @@ class QCInspection(Document):
 		if self.status == "Accepted" and self.is_final_release():
 			self.check_release_allowed()
 			self.check_customer_property()
+
+	def check_inspected_by(self):
+		"""QM-165 4.2.11: Inspected By is the person submitting. The Quality Manager or Production
+		Manager may submit for another inspector, with a reason. Inspections are not signed: the
+		submitting login identifies the inspector."""
+		self.submitted_by = frappe.session.user
+		own = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+		if own and own == self.inspected_by:
+			self.entered_for_reason = None
+			return
+		if not set(frappe.get_roles()) & set(ENTER_FOR_OTHERS_ROLES):
+			frappe.throw(
+				_("Inspected By must be you: complete the inspection under your own login (QM-165 4.2.11)."),
+				title=_("Inspected By"),
+			)
+		if not cstr(self.entered_for_reason).strip():
+			frappe.throw(
+				_(
+					"You are completing this inspection for {0}. Enter the reason under Entered for Another Inspector."
+				).format(frappe.bold(self.inspector_name or self.inspected_by)),
+				title=_("Inspected By"),
+			)
 
 	def check_readings_complete(self):
 		errors = []
@@ -1980,7 +2003,8 @@ def make_reinspection(source_name: str, target_doc: str | dict | None = None):
 				"field_no_map": [
 					"status",
 					"non_conformance",
-					"signature",
+					"entered_for_reason",
+					"submitted_by",
 					"remarks",
 					"inspection_date",
 					"inspected_by",

@@ -7,7 +7,7 @@ from pathlib import Path
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
-from hse.shop_qc.roles import DESIGN_TEAM, PRODUCTION_MANAGER
+from hse.shop_qc.roles import DESIGN_TEAM, OPERATIONS_MANAGER, PRODUCTION_MANAGER
 
 MODULE = "Shop QC"
 SYNC_ROLE = "HPU Sync"
@@ -95,7 +95,12 @@ def make_custom_fields():
 def make_role():
 	# HPU Sync is an API-only system role; Production Manager is the QM-165 §2.2 position's desk role;
 	# Design Team signs off design changes that affect pressure rating or safety (QM-165 4.13.3).
-	for role, desk_access in ((SYNC_ROLE, 0), (PRODUCTION_MANAGER, 1), (DESIGN_TEAM, 1)):
+	for role, desk_access in (
+		(SYNC_ROLE, 0),
+		(PRODUCTION_MANAGER, 1),
+		(OPERATIONS_MANAGER, 1),  # QM-165 §2.3: front of house; same Shop QC rights
+		(DESIGN_TEAM, 1),
+	):
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": desk_access}).insert(
 				ignore_permissions=True
