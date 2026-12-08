@@ -101,6 +101,7 @@ def stamp_build_package(doc) -> None:
 			title=_("Not Permitted"),
 		)
 	doc.build_package_drawing_rev = cstr(doc.build_package_drawing_rev).strip() or doc.drawing_rev
+	doc.build_package_bom_rev = cstr(doc.build_package_bom_rev).strip() or doc.get("bom_rev")
 	doc.build_package_released_by = frappe.session.user
 	doc.build_package_released_on = now_datetime()
 

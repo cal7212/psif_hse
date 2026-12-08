@@ -64,9 +64,16 @@ def get_final_stage(stages: list[dict]):
 
 
 def superseded_inspections(qc_unit: str) -> dict:
-	"""{inspection: change order no.} for accepted inspections an approved change order sent back
-	for re-inspection."""
+	"""{inspection: change order no. or Rework / NCR} for accepted inspections an approved change
+	order, or a Rework or NCR (QM-165 4.6.8), sent back for re-inspection."""
 	out = {}
+	for nc in frappe.get_all(
+		"Nonconformance Report",
+		filters={"qc_unit": qc_unit, "status": ("!=", "Cancelled"), "superseded_inspections": ("is", "set")},
+		fields=["name", "superseded_inspections"],
+	):
+		for name in cstr(nc.superseded_inspections).split():
+			out[name] = nc.name
 	for co in frappe.get_all(
 		"QC Change Order",
 		filters={"parent": qc_unit, "parenttype": "QC Unit", "status": "Approved"},
@@ -98,7 +105,7 @@ def update_unit_status(qc_unit: str, update_modified: bool = True) -> str | None
 	if not qc_unit or not frappe.db.exists("QC Unit", qc_unit):
 		return None
 
-	from hse.shop_qc import release, sub_assemblies
+	from hse.shop_qc import release
 
 	unit = frappe.db.get_value(
 		"QC Unit", qc_unit, ["status", "open_non_conformances", "released_on", "installed_in"], as_dict=True
@@ -113,9 +120,6 @@ def update_unit_status(qc_unit: str, update_modified: bool = True) -> str | None
 		accepted = get_accepted_by_stage(qc_unit)
 		final = get_final_stage(stages)
 		required_build = [s.name for s in stages if s.is_required and not s.is_final_release]
-		if unit.installed_in:
-			# A sub-assembly is tested with the unit it is installed in.
-			required_build = [s for s in required_build if not sub_assemblies.tested_with_host(s)]
 		has_any = frappe.db.exists("QC Inspection", {"qc_unit": qc_unit, "docstatus": 1})
 
 		final_accepted = accepted.get(final.name) if final else None
@@ -150,9 +154,6 @@ def update_unit_status(qc_unit: str, update_modified: bool = True) -> str | None
 			values["released_on"] = None
 			values["released_by"] = None
 		values["status"] = new_status
-		if unit.installed_in and new_status != "Released":
-			sub_assemblies.apply_host_release(qc_unit, values, open_ncs)
-		new_status = values["status"]
 
 	values["status"] = new_status
 	# db.set_value: no version noise and does not disturb the TrulinX sync hash
@@ -161,8 +162,6 @@ def update_unit_status(qc_unit: str, update_modified: bool = True) -> str | None
 		frappe.get_doc("QC Unit", qc_unit).add_comment(
 			"Info", _("QC Status changed from {0} to {1}").format(unit.status, new_status)
 		)
-	if not unit.installed_in:
-		sub_assemblies.refresh_sub_units(qc_unit)
 	return new_status
 
 

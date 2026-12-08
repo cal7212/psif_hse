@@ -1003,7 +1003,14 @@ class QCInspection(Document):
 		unit = frappe.db.get_value(
 			"QC Unit",
 			self.qc_unit,
-			["build_package_released", "build_package_drawing_rev", "drawing_rev", "job_type"],
+			[
+				"build_package_released",
+				"build_package_drawing_rev",
+				"drawing_rev",
+				"build_package_bom_rev",
+				"bom_rev",
+				"job_type",
+			],
 			as_dict=True,
 		)
 		if unit.job_type == "Repair":
@@ -1021,6 +1028,15 @@ class QCInspection(Document):
 				_(
 					"The unit is now at Drawing / Rev {0}, but the build package was released at {1}. Operations must re-release it."
 				).format(frappe.bold(current), frappe.bold(released)),
+				title=_("Superseded Build Package"),
+			)
+		# QM-165 4.12.2: a BOM change after release needs a new BOM revision and a re-release.
+		released, current = cstr(unit.build_package_bom_rev).strip(), cstr(unit.bom_rev).strip()
+		if current and released != current:
+			frappe.throw(
+				_(
+					"The unit's BOM is now at Rev {0}, but the build package was released at BOM Rev {1}. The Production Manager must re-release it."
+				).format(frappe.bold(current), frappe.bold(released or _("(none)"))),
 				title=_("Superseded Build Package"),
 			)
 
@@ -1162,7 +1178,8 @@ class QCInspection(Document):
 
 	def on_submit(self):
 		if self.status == "Rejected":
-			self.create_non_conformance()
+			if not self.add_failure_to_open_record():
+				self.create_non_conformance()
 		else:
 			self.link_reinspection_to_original_nc()
 		update_unit_status(self.qc_unit)
@@ -1206,7 +1223,15 @@ class QCInspection(Document):
 		# its Nonconformance Report / re-inspection link back to it.
 		self.ignore_linked_doctypes = ("Nonconformance Report", "QC Inspection", "QC Unit")
 		self.db_set("status", "Pending")
-		if self.non_conformance:
+		if self.non_conformance and self.shares_record_with_original():
+			# QM-165 4.6.8: a failed re-inspection only added to the original record.
+			nc = frappe.get_doc("Nonconformance Report", self.non_conformance)
+			if nc.status == "Open":
+				nc.failed_reinspections = max(cint(nc.get("failed_reinspections")) - 1, 0)
+				nc.flags.ignore_permissions = True
+				nc.save()
+				nc.add_comment("Info", _("Failed re-inspection {0} was cancelled.").format(self.name))
+		elif self.non_conformance:
 			nc = frappe.get_doc("Nonconformance Report", self.non_conformance)
 			if nc.status == "Open":
 				nc.status = "Cancelled"
@@ -1268,6 +1293,60 @@ class QCInspection(Document):
 			+ [r for r in self.proof_tests if r.result == FAIL]
 		)
 
+	def shares_record_with_original(self) -> bool:
+		return bool(
+			self.non_conformance
+			and frappe.db.get_value("Nonconformance Report", self.non_conformance, "qc_inspection")
+			!= self.name
+		)
+
+	def failure_is_critical(self) -> bool:
+		"""Pressure-containing failures, and lines marked critical, are always critical."""
+		return (
+			any(r.result == FAIL and r.is_critical for r in self.items)
+			or any(h.result == FAIL for h in self.hose_tests)
+			or any(g.result == FAIL for g in self.pmg_tests)
+			or any(r.result == FAIL for r in self.proof_tests)
+		)
+
+	def add_failure_to_open_record(self) -> bool:
+		"""QM-165 4.6.8: a failed re-inspection keeps the original Rework or NCR open instead of
+		raising a new one. A second failed re-inspection sends a Rework back to the Quality Manager
+		for a new NCR Criteria Evaluation; a repeat failure counts toward "cannot be reworked to
+		the drawing or specification" (QM-104 3.3)."""
+		from hse.quality_metrics.rework import EVAL, REWORK
+
+		if not (self.is_reinspection and self.reinspection_of):
+			return False
+		name = frappe.db.get_value("QC Inspection", self.reinspection_of, "non_conformance")
+		if not name or frappe.db.get_value("Nonconformance Report", name, "status") != "Open":
+			return False
+		nc = frappe.get_doc("Nonconformance Report", name)
+		nc.failed_reinspections = cint(nc.get("failed_reinspections")) + 1
+		if self.failure_is_critical() and nc.severity != "Critical":
+			nc.severity = "Critical"
+			nc.flags.auto_severity = True
+		reevaluate = nc.record_type == REWORK and nc.failed_reinspections >= 2
+		if reevaluate:
+			for field in EVAL:
+				nc.set(field, None)
+		nc.flags.ignore_permissions = True
+		nc.save()
+		self.db_set("non_conformance", nc.name)
+		for h in self.hose_tests:
+			if h.result == FAIL:
+				h.db_set("non_conformance", nc.name)
+		comment = _("Re-inspection {0} failed again; {1} stays open ({2} failed re-inspection(s)).").format(
+			self.name, nc.name, nc.failed_reinspections
+		)
+		if reevaluate:
+			comment += " " + _(
+				"Second failure: complete the NCR Criteria Evaluation again. A repeat failure counts as a part that cannot be reworked to the drawing or specification (QM-104 3.3)."
+			)
+		nc.add_comment("Info", comment)
+		frappe.msgprint(comment, indicator="red", alert=True)
+		return True
+
 	def create_non_conformance(self):
 		failed = [r for r in self.items if r.result == FAIL]
 		failed_hoses = [h for h in self.hose_tests if h.result == FAIL]
@@ -1290,13 +1369,7 @@ class QCInspection(Document):
 				if r.result == FAIL
 			]
 		)
-		# Pressure-containing failures are always critical.
-		critical = (
-			any(r.is_critical for r in failed)
-			or bool(failed_hoses)
-			or bool(failed_pmgs)
-			or any(r.result == FAIL for r in self.proof_tests)
-		)
+		critical = self.failure_is_critical()
 
 		def reading(r):
 			if r.numeric:
@@ -1407,7 +1480,9 @@ class QCInspection(Document):
 				"qc_inspection": self.name,
 				"severity": "Critical" if critical else "Medium",
 				"interim_control": (
-					_("Unit on QC Hold; do not pressurize, install or ship until resolved.")
+					_(
+						"Unit on QC Hold; do not pressurize, install or ship until resolved, except for a controlled re-test directed by the Quality Manager."
+					)
 					if critical
 					else _("Unit on QC Hold pending corrective action.")
 				)

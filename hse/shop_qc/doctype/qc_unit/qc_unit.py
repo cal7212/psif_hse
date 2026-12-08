@@ -457,12 +457,26 @@ class QCUnit(Document):
 								"Change order {0} is approved: set it back to Pending before changing {1}."
 							).format(frappe.bold(row.co_no), _(row.meta.get_label(field)))
 						)
+			roles = change_control.approver_roles(row)
 			if (row.status == CO_APPROVED) != was_approved:
-				if not set(frappe.get_roles()) & set(CO_APPROVER_ROLES):
+				if not set(frappe.get_roles()) & set(roles):
 					frappe.throw(
 						_("Only a {0} can approve change order {1} or withdraw its approval.").format(
-							" / ".join(_(r) for r in CO_APPROVER_ROLES), frappe.bold(row.co_no)
+							" / ".join(_(r) for r in roles), frappe.bold(row.co_no)
 						)
+					)
+			change_control.carry_signoffs(row, prev)
+			if row.status == CO_APPROVED and not was_approved and change_control.needs_design_signoff(row):
+				missing = change_control.record_signoff(row)
+				if missing:
+					# QM-165 4.13.3: stays Pending until Quality, Production and Design Team sign off.
+					row.status = "Pending"
+					frappe.msgprint(
+						_("Change order {0}: sign-off recorded. Still needed: {1}.").format(
+							frappe.bold(row.co_no), ", ".join(missing)
+						),
+						indicator="orange",
+						alert=True,
 					)
 			change_control.validate_row(row, prev, approving=row.status == CO_APPROVED and not was_approved)
 			if row.status != CO_APPROVED:
@@ -697,3 +711,24 @@ def normalise_wo(value) -> str:
 	"""TrulinX WO and RGA numbers are matched as text: trim, upper-case, drop inner spaces.
 	Adjust here if TrulinX pads with leading zeros (e.g. keep or strip them consistently)."""
 	return cstr(value).strip().upper().replace(" ", "")
+
+
+@frappe.whitelist(methods=["POST"])
+def sign_off_change_order(qc_unit: str, co_no: str) -> str:
+	"""QM-165 4.13.3: the Quality Manager, the Production Manager or the Design team signs off a
+	design change that affects pressure rating or safety. Returns the change order's status."""
+	frappe.has_permission("QC Unit", "read", qc_unit, throw=True)
+	unit = frappe.get_doc("QC Unit", qc_unit)
+	row = next((r for r in unit.get("change_orders") if r.co_no == co_no), None)
+	if not row:
+		frappe.throw(_("Change order {0} is not on {1}.").format(co_no, qc_unit))
+	if not change_control.needs_design_signoff(row):
+		frappe.throw(_("Change order {0} does not need a design sign-off.").format(co_no))
+	if row.status != "Pending":
+		frappe.throw(_("Change order {0} is {1}.").format(co_no, row.status))
+	if not set(frappe.get_roles()) & set(change_control.approver_roles(row)):
+		frappe.throw(_("You cannot sign off change order {0}.").format(co_no), frappe.PermissionError)
+	row.status = CO_APPROVED
+	unit.flags.ignore_permissions = True
+	unit.save()
+	return next(r.status for r in unit.get("change_orders") if r.co_no == co_no)

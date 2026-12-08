@@ -72,6 +72,7 @@ def validate(doc, method=None):
 	check_quality_only_fields(doc)
 	check_operations_only_fields(doc)
 	fill_from_origin(doc)
+	set_severity(doc)
 	set_due_date(doc)
 	rework.validate(doc)
 	repair.validate(doc)  # Repair records: RA Number, intake and their own closure rule
@@ -127,6 +128,44 @@ def is_product_ncr(doc) -> bool:
 
 def has_quality_role(user: str | None = None) -> bool:
 	return bool(set(frappe.get_roles(user)) & set(QUALITY_ROLES))
+
+
+def set_severity(doc) -> None:
+	"""QM-165 4.6.2 (Shop QC records): severity follows the scale - Critical (pressure-containing
+	failure, critical line or safety), High (customer requirement or ship date), Medium. The
+	module sets it; only the Quality Manager changes it, with a reason."""
+	if not doc.get("qc_unit"):
+		return
+	if (
+		doc.get("record_type") == "NCR"
+		and doc.get("crit_customer_safety")
+		and doc.get("severity") not in ("Critical", "High")
+	):
+		doc.severity = "High"
+		doc.flags.auto_severity = True
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	if not before or cstr(before.get("severity")) == cstr(doc.get("severity")):
+		return
+	if doc.flags.get("auto_severity") or system_save():
+		return
+	if not set(frappe.get_roles()) & set(QUALITY_ROLES):
+		frappe.throw(
+			_("Only the Quality Manager can change the severity (QM-165 4.6.2)."),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
+	reason = cstr(doc.get("severity_change_reason")).strip()
+	if not reason or reason == cstr(before.get("severity_change_reason")).strip():
+		frappe.throw(
+			_("Enter a Severity Change Reason for changing the severity from {0} to {1}.").format(
+				before.get("severity") or _("blank"), doc.severity
+			),
+			title=_("Reason Required"),
+		)
+	doc.add_comment(
+		"Info",
+		_("Severity changed from {0} to {1}: {2}").format(before.get("severity"), doc.severity, reason),
+	)
 
 
 def system_save() -> bool:

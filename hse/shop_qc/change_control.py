@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, now_datetime
 
-from hse.shop_qc.roles import OPERATIONS_ROLES
+from hse.shop_qc.roles import DESIGN_TEAM, OPERATIONS_ROLES, QUALITY_ROLES
 
 APPROVED = "Approved"
 PENDING = "Pending"
@@ -41,6 +41,45 @@ IMPACT_FIELDS = (
 )
 # Frozen once approved: the record of what was reviewed and authorised.
 REVIEW_LOCKED_FIELDS = ("change_type", "description", "review_results", "actions_required", *IMPACT_FIELDS)
+
+
+# QM-165 4.13.3: a design change that affects pressure rating or safety is signed off by all three.
+SIGNOFFS = (
+	("approval_quality_by", QUALITY_ROLES, "Quality"),
+	("approval_operations_by", (*OPERATIONS_ROLES,), "Production"),
+	("approval_design_by", (DESIGN_TEAM,), "Design Team"),
+)
+SIGNOFF_FIELDS = tuple(f for f, _r, _l in SIGNOFFS)
+
+
+def needs_design_signoff(row) -> bool:
+	return row.get("change_type") == DESIGN and bool(row.get("impact_safety"))
+
+
+def approver_roles(row) -> tuple:
+	return (*APPROVER_ROLES, DESIGN_TEAM) if needs_design_signoff(row) else APPROVER_ROLES
+
+
+def carry_signoffs(row, prev) -> None:
+	"""Sign-offs change only by signing off, and are cleared when the reviewed change changes."""
+	if not needs_design_signoff(row):
+		for f in SIGNOFF_FIELDS:
+			row.set(f, None)
+		return
+	changed = prev and any(cstr(row.get(f)) != cstr(prev.get(f)) for f in REVIEW_LOCKED_FIELDS)
+	for f in SIGNOFF_FIELDS:
+		row.set(f, None if (not prev or changed) else prev.get(f))
+
+
+def record_signoff(row) -> list[str]:
+	"""Stamp the signing user's function (one per person) and return the functions still missing."""
+	user, roles = frappe.session.user, set(frappe.get_roles())
+	if user not in {row.get(f) for f in SIGNOFF_FIELDS}:
+		for field, signers, _label in SIGNOFFS:
+			if not row.get(field) and roles & set(signers):
+				row.set(field, user)
+				break
+	return [_(label) for field, _signers, label in SIGNOFFS if not row.get(field)]
 
 
 def default_change_type(source) -> str:

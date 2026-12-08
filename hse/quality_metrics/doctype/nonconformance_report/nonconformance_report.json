@@ -44,6 +44,7 @@
   "asset_inspection",
   "reinspection",
   "severity",
+  "severity_change_reason",
   "si_column_break",
   "interim_control",
   "section_break_4",
@@ -92,6 +93,9 @@
   "qc_inspection",
   "qc_column_break",
   "qc_reinspection",
+  "reinspect_stages",
+  "superseded_inspections",
+  "failed_reinspections",
   "rework_tab",
   "rw_info_section",
   "rework_date",
@@ -509,6 +513,13 @@
    "options": "\nLow\nMedium\nHigh\nCritical"
   },
   {
+   "depends_on": "eval:!doc.__islocal",
+   "description": "Required when the Quality Manager changes the severity (QM-165 4.6.2).",
+   "fieldname": "severity_change_reason",
+   "fieldtype": "Small Text",
+   "label": "Severity Change Reason"
+  },
+  {
    "fieldname": "si_column_break",
    "fieldtype": "Column Break"
   },
@@ -804,6 +815,31 @@
    "fieldtype": "Link",
    "label": "QC Re-inspection",
    "options": "QC Inspection",
+   "read_only": 1
+  },
+  {
+   "depends_on": "qc_unit",
+   "description": "Accepted stages the rework disturbs (for example, re-plumbing after the pressure test). Their Accepted inspections no longer count and they must be inspected again (QM-165 4.6.8). Quality Manager only; one stage per line.",
+   "fieldname": "reinspect_stages",
+   "fieldtype": "Small Text",
+   "label": "Re-inspect Stages"
+  },
+  {
+   "fieldname": "superseded_inspections",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Superseded Inspections",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "failed_reinspections",
+   "description": "Re-inspections that failed again on this record (QM-165 4.6.8).",
+   "fieldname": "failed_reinspections",
+   "fieldtype": "Int",
+   "label": "Failed Re-inspections",
+   "no_copy": 1,
    "read_only": 1
   },
   {
@@ -1795,7 +1831,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-08 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Quality Metrics",
  "name": "Nonconformance Report",

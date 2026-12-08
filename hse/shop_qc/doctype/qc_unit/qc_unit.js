@@ -60,6 +60,90 @@ function hse_release_confirmation_buttons(frm) {
 	});
 }
 
+// QM-165 4.1.1: the Production Manager sets a manual unit to Shipped or Cancelled.
+function hse_manual_status_button(frm) {
+	if (frm.is_new() || frm.doc.sync_source !== "Manual") return;
+	if (["Shipped", "Cancelled"].includes(frm.doc.status)) return;
+	if (!frappe.user.has_role(["Production Manager", "Manufacturing Manager", "System Manager"]))
+		return;
+	frm.add_custom_button(__("Set Shipped / Cancelled"), () => {
+		frappe.prompt(
+			[
+				{
+					fieldname: "status",
+					fieldtype: "Select",
+					label: __("Status"),
+					options: ["Shipped", "Cancelled"],
+					reqd: 1,
+				},
+				{
+					fieldname: "date",
+					fieldtype: "Date",
+					label: __("Date"),
+					default: frappe.datetime.get_today(),
+					reqd: 1,
+				},
+				{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+			],
+			(v) =>
+				frappe
+					.xcall("hse.shop_qc.manual_units.set_manual_unit_status", {
+						qc_unit: frm.doc.name,
+						...v,
+					})
+					.then(() => frm.reload_doc()),
+			__("Manual unit status")
+		);
+	});
+}
+
+// QM-165 4.13.3: Quality, Production and Design Team sign off a design change that affects
+// pressure rating or safety.
+function hse_change_order_signoff_button(frm) {
+	if (frm.is_new()) return;
+	const user = frappe.session.user;
+	const rows = (frm.doc.change_orders || []).filter(
+		(r) =>
+			r.status === "Pending" &&
+			r.change_type === "Design" &&
+			r.impact_safety &&
+			![r.approval_quality_by, r.approval_operations_by, r.approval_design_by].includes(user)
+	);
+	const roles = [
+		"Quality Manager",
+		"Production Manager",
+		"Manufacturing Manager",
+		"Design Team",
+		"System Manager",
+	];
+	if (!rows.length || !frappe.user.has_role(roles)) return;
+	frm.add_custom_button(__("Sign Off Change Order"), () => {
+		frappe.prompt(
+			{
+				fieldname: "co_no",
+				fieldtype: "Select",
+				label: __("Change Order"),
+				options: rows.map((r) => r.co_no),
+				reqd: 1,
+			},
+			(v) =>
+				frappe
+					.xcall("hse.shop_qc.doctype.qc_unit.qc_unit.sign_off_change_order", {
+						qc_unit: frm.doc.name,
+						co_no: v.co_no,
+					})
+					.then((status) => {
+						frappe.show_alert({
+							message: __("Change order {0}: {1}", [v.co_no, __(status)]),
+							indicator: "green",
+						});
+						frm.reload_doc();
+					}),
+			__("Sign off design change")
+		);
+	});
+}
+
 // QM-165 4.3.8: a unit that must ship before it is Released needs a release concession,
 // approved by the Quality Manager and the Production Manager (two different people).
 function hse_release_concession_buttons(frm) {
@@ -344,6 +428,8 @@ frappe.ui.form.on("QC Unit", {
 		}
 		hse_release_confirmation_buttons(frm);
 		hse_release_concession_buttons(frm);
+		hse_manual_status_button(frm);
+		hse_change_order_signoff_button(frm);
 		if (
 			!frm.is_new() &&
 			frm.doc.status !== "Cancelled" &&
@@ -466,7 +552,8 @@ frappe.ui.form.on("QC Unit", {
 			});
 	},
 
-	// Sub-assemblies on their own work order (e.g. a control panel), tested with this unit.
+	// Sub-assemblies on their own work order (e.g. a control panel), Released before this
+	// unit is tested.
 	sub_assemblies(frm) {
 		const link = (name) =>
 			`<a href="/app/qc-unit/${encodeURIComponent(name)}">${frappe.utils.escape_html(

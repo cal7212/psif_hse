@@ -16,3 +16,5 @@ QUALITY_MANAGER = "Quality Manager"
 QUALITY_ROLES = (QUALITY_MANAGER, "System Manager")
 # QM-165 4.5.3: who may cancel a Rejected inspection (it also cancels the Rework or NCR).
 CANCEL_REJECTED_ROLES = (QUALITY_MANAGER, *OPERATIONS_ROLES, "System Manager")
+# QM-165 4.13.3: the Design team signs off design changes that affect pressure rating or safety.
+DESIGN_TEAM = "Design Team"

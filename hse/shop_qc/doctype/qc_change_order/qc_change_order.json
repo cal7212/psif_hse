@@ -19,6 +19,9 @@
   "approval_reference",
   "approved_by",
   "approved_on",
+  "approval_quality_by",
+  "approval_operations_by",
+  "approval_design_by",
   "attachment",
   "sb_review",
   "impact_function",
@@ -127,7 +130,7 @@
    "reqd": 1,
    "in_list_view": 1,
    "columns": 1,
-   "description": "Approving sends the affected stages back for re-inspection. Quality Manager, Production Manager, Manufacturing Manager or System Manager."
+   "description": "Approving sends the affected stages back for re-inspection. Quality Manager, Production Manager, Manufacturing Manager or System Manager. A design change that affects pressure rating or safety needs the Quality, Production and Design Team sign-offs; it stays Pending until all three are in."
   },
   {
    "fieldname": "approval_reference",
@@ -146,6 +149,31 @@
    "fieldname": "approved_on",
    "fieldtype": "Datetime",
    "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
+   "description": "A design change that affects pressure rating or safety is approved by the Quality Manager, the Production Manager and the Design team (QM-165 4.13.3).",
+   "fieldname": "approval_quality_by",
+   "fieldtype": "Link",
+   "label": "Quality Sign-off",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
+   "fieldname": "approval_operations_by",
+   "fieldtype": "Link",
+   "label": "Production Sign-off",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
+   "fieldname": "approval_design_by",
+   "fieldtype": "Link",
+   "label": "Design Team Sign-off",
+   "options": "User",
    "read_only": 1
   },
   {
@@ -285,7 +313,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 08:00:00.000000",
+ "modified": "2026-12-08 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Change Order",

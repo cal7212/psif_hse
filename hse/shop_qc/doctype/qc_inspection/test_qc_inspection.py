@@ -120,15 +120,6 @@ class UnitTestQCInspection(UnitTestCase):
 		self.assertEqual(evaluate_accumulator(frappe._dict(acc, precharge_actual=900)), FAIL)
 		self.assertIsNone(evaluate_accumulator(frappe._dict(acc, tolerance_psi=0)))
 
-	def test_accumulator_default_tolerance(self):
-		"""QM-165 A.4: with no Setting Tolerance on the unit, pre-charge is judged within 3% of design."""
-		unit = frappe.get_doc("QC Unit", WO)
-		unit.setting_tolerance_psi = 0
-		unit.append("accumulators", {"pmg_tag": "ACC", "description": "ACC-1", "precharge_psi": 1000})
-		unit.save()
-		_devices, accumulators = build_circuit_tests(WO)
-		self.assertEqual(accumulators[0]["tolerance_psi"], 30)
-
 	def test_pmg_evaluation(self):
 		row = frappe._dict(
 			relief_spec=3000,
@@ -827,8 +818,8 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			frappe.delete_doc("Nonconformance Report", n, force=1)
 
 	def test_control_panel_sub_assembly_tested_with_hpu(self):
-		"""A control panel on its own work order is linked to the HPU, must pass its build checks
-		before the HPU test, and is released with the HPU."""
+		"""A control panel on its own work order is linked to the HPU and must be Released, on its
+		own stages and Final Release, before the HPU test (QM-165 4.17.2)."""
 		frappe.db.set_value("QC Stage", "_T Test", "requires_all_parts", 1)
 		self.addCleanup(frappe.db.set_value, "QC Stage", "_T Test", "requires_all_parts", 0)
 		panel = frappe.get_doc(
@@ -863,17 +854,20 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		test.run_method("onload")
 		self.assertTrue(test.get_onload().get("sub_assembly_blockers"))
 
-		# The panel's own build check; its test stage is covered by the HPU test.
+		# QM-165 4.17.2: the panel completes its own stages, test included, and releases itself.
 		self.make("_T Assembly", unit=CP_WO)
+		self.make("_T Test", unit=CP_WO, reading=3000)
 		self.assertEqual(frappe.db.get_value("QC Unit", CP_WO, "status"), "Ready for Release")
+		test.reload()
+		with self.assertRaisesRegex(frappe.ValidationError, "Released"):
+			test.submit()  # the panel is not Released yet
+		self.make("_T Release", unit=CP_WO)
+		self.assertEqual(frappe.db.get_value("QC Unit", CP_WO, "status"), "Released")
 		test.reload()
 		test.submit()
 		self.assertEqual(test.status, "Accepted")
 		self.make("_T Release")
 		self.assertEqual(self.status(), "Released")
-		released = frappe.db.get_value("QC Unit", CP_WO, ["status", "released_on"], as_dict=True)
-		self.assertEqual(released.status, "Released")
-		self.assertEqual(released.released_on, frappe.db.get_value("QC Unit", WO, "released_on"))
 		self.assertEqual([u.name for u in get_qc_certificate_data(WO).sub_units], [CP_WO])
 
 	def test_delete_ncr_and_its_inspection(self):
@@ -1685,7 +1679,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				"co_no": "CO-B1",
 				"source": "Engineering & Design",
 				"description": "Change relief cartridge",
-				"impact_safety": 1,
+				"impact_function": 1,
 			},
 		)
 		unit.save()
@@ -1712,6 +1706,152 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		release.reload()
 		release.submit()
 		self.assertEqual(self.status(), "Released")
+
+	def test_design_safety_change_needs_three_signoffs(self):
+		"""QM-165 4.13.3: a design change affecting pressure rating or safety stays Pending until the
+		Quality Manager, the Production Manager and the Design team have each signed off."""
+		from hse.shop_qc.doctype.qc_unit.qc_unit import sign_off_change_order
+
+		def user_with(email, role):
+			if not frappe.db.exists("User", email):
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": email,
+						"first_name": role,
+						"send_welcome_email": 0,
+						"roles": [{"role": role}],
+					}
+				).insert(ignore_permissions=True)
+			return email
+
+		pm = user_with("_t_production_manager@example.com", "Production Manager")
+		design = user_with("_t_design_team@example.com", "Design Team")
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.append(
+			"change_orders",
+			{
+				"co_no": "CO-S1",
+				"source": "Engineering & Design",
+				"description": "Raise relief setting to 3200 psi",
+				"impact_safety": 1,
+				"review_results": "Pressure rating of manifold confirmed at 5000 psi.",
+				"actions_required": "Update valve settings sheet.",
+			},
+		)
+		unit.save()
+		self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Pending")  # Quality (Administrator)
+		self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Pending")  # same person: no second function
+		frappe.set_user(design)
+		try:
+			self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Pending")
+		finally:
+			frappe.set_user("Administrator")
+		frappe.set_user(pm)
+		try:
+			self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Approved")
+		finally:
+			frappe.set_user("Administrator")
+		row = frappe.get_doc("QC Unit", WO).change_orders[0]
+		self.assertEqual(
+			(row.approval_quality_by, row.approval_operations_by, row.approval_design_by),
+			("Administrator", pm, design),
+		)
+
+	def test_bom_revision_change_needs_rerelease(self):
+		"""QM-165 4.12.2: a BOM change after release needs a new BOM Rev and a re-release."""
+		frappe.db.set_value("QC Unit", WO, {"drawing_rev": "D-100 Rev A", "bom_rev": "R0"})
+		frappe.db.set_value("QC Stage", "_T Assembly", "requires_build_package", 1)
+		self.addCleanup(frappe.db.set_value, "QC Stage", "_T Assembly", "requires_build_package", 0)
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.build_package_released = 1
+		unit.save()
+		self.assertEqual(unit.build_package_bom_rev, "R0")
+		for name in frappe.get_all("QC Inspection", {"qc_unit": WO, "docstatus": 0}, pluck="name"):
+			frappe.delete_doc("QC Inspection", name, force=1)
+		frappe.db.set_value("QC Unit", WO, "bom_rev", "R1")
+		with self.assertRaisesRegex(frappe.ValidationError, "BOM"):
+			self.make("_T Assembly")
+		unit.reload()
+		unit.build_package_bom_rev = "R1"
+		unit.save()  # re-release at R1
+		for name in frappe.get_all("QC Inspection", {"qc_unit": WO, "docstatus": 0}, pluck="name"):
+			frappe.delete_doc("QC Inspection", name, force=1)
+		self.assertEqual(self.make("_T Assembly").status, "Accepted")
+
+	def test_failed_reinspection_keeps_rework_open(self):
+		"""QM-165 4.6.8: a failed re-inspection stays on the same Rework; the second failure clears
+		the NCR Criteria Evaluation so the Quality Manager answers it again."""
+		self.make("_T Assembly")
+		bad = self.make("_T Test", reading=3200)
+		rw = bad.non_conformance
+		frappe.db.set_value("Nonconformance Report", rw, EVAL_NO)
+		again = self.make("_T Test", reading=3200, is_reinspection=1, reinspection_of=bad.name)
+		self.assertEqual(again.non_conformance, rw)
+		self.assertEqual(frappe.db.count("Nonconformance Report", {"qc_unit": WO, "status": "Open"}), 1)
+		doc = frappe.get_doc("Nonconformance Report", rw)
+		self.assertEqual(doc.failed_reinspections, 1)
+		self.assertTrue(all(doc.get(f) for f in EVAL_NO))  # first repeat: evaluation kept
+		third = self.make("_T Test", reading=3200, is_reinspection=1, reinspection_of=again.name)
+		self.assertEqual(third.non_conformance, rw)
+		doc.reload()
+		self.assertEqual(doc.failed_reinspections, 2)
+		self.assertFalse(any(doc.get(f) for f in EVAL_NO))  # second: evaluate again
+		# Cancelling a failed re-inspection leaves the shared Rework open.
+		third.cancel_reason = "Wrong gauge"
+		frappe.db.set_value("QC Inspection", third.name, "cancel_reason", "Wrong gauge")
+		third.reload()
+		third.cancel()
+		self.assertEqual(frappe.db.get_value("Nonconformance Report", rw, "status"), "Open")
+
+	def test_rework_sends_accepted_stage_back(self):
+		"""QM-165 4.6.8: the Quality Manager lists Accepted stages the rework disturbs; they must be
+		inspected again."""
+		from hse.shop_qc.utils import get_accepted_by_stage
+
+		first = self.make("_T Assembly")
+		bad = self.make("_T Test", reading=3200)
+		rw = frappe.get_doc("Nonconformance Report", bad.non_conformance)
+		rw.reinspect_stages = "_T Assembly"
+		rw.save()
+		self.assertEqual(rw.superseded_inspections, first.name)
+		self.assertNotIn("_T Assembly", get_accepted_by_stage(WO))
+		rw.reinspect_stages = "No Such Stage"
+		with self.assertRaises(frappe.ValidationError):
+			rw.save()
+
+	def test_severity_scale_and_change(self):
+		"""QM-165 4.6.2: High when the customer or ship date is affected; only the Quality Manager
+		changes the severity, with a reason."""
+		from hse.quality_metrics.rework import escalate_to_ncr
+
+		self.make("_T Assembly")
+		bad = self.make("_T Test", reading=3010, results={"Visual": FAIL})  # not critical
+		ncr = escalate_to_ncr(bad.non_conformance, ["crit_customer_safety"], "Ship date at risk")
+		nc = frappe.get_doc("Nonconformance Report", ncr)
+		self.assertEqual(nc.severity, "High")
+		nc.severity = "Medium"
+		with self.assertRaisesRegex(frappe.ValidationError, "Severity Change Reason"):
+			nc.save()
+		nc.reload()
+		nc.update({"severity": "Critical", "severity_change_reason": "Leak found at the fitting"})
+		nc.save()
+		self.assertEqual(nc.severity, "Critical")
+
+	def test_manual_unit_shipped_or_cancelled(self):
+		"""QM-165 4.1.1: the Production Manager sets Shipped or Cancelled on a manual unit."""
+		from hse.shop_qc.manual_units import set_manual_unit_status
+
+		frappe.db.set_value("QC Unit", WO, "sync_source", "TrulinX")
+		with self.assertRaisesRegex(frappe.ValidationError, "TrulinX"):
+			set_manual_unit_status(WO, "Cancelled", frappe.utils.nowdate(), "Order cancelled")
+		frappe.db.set_value("QC Unit", WO, "sync_source", "Manual")
+		with self.assertRaisesRegex(frappe.ValidationError, "Released"):
+			set_manual_unit_status(WO, "Shipped", frappe.utils.nowdate(), "Delivered to stock")
+		self.assertEqual(
+			set_manual_unit_status(WO, "Cancelled", frappe.utils.nowdate(), "Internal build scrapped"),
+			"Cancelled",
+		)
 
 	def test_compensator_judged_on_its_own_tolerance(self):
 		self.set_pmgs([{"relief_setting_psi": 3000, "compensator_setting_psi": 2000}])
@@ -2182,6 +2322,15 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			create_hose_build(name)  # a hose build cannot have its own
 		self.clear_unit(name)
+
+	def test_accumulator_default_tolerance(self):
+		"""QM-165 A.4: with no Setting Tolerance on the unit, pre-charge is judged within 3% of design."""
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.setting_tolerance_psi = 0
+		unit.append("accumulators", {"pmg_tag": "ACC", "description": "ACC-1", "precharge_psi": 1000})
+		unit.save()
+		_devices, accumulators = build_circuit_tests(WO)
+		self.assertEqual(accumulators[0]["tolerance_psi"], 30)
 
 	def test_circuit_without_pump_motor_group(self):
 		unit = frappe.get_doc("QC Unit", WO)

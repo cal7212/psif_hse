@@ -19,7 +19,8 @@ NCR, REWORK = "NCR", "Rework"
 SEVERITIES = ("Low", "Medium", "High", "Critical")
 SOURCES = ("In-Process Inspection", "Final Inspection", "Customer", "Supplier", "Other")
 INTERIM_CONTROL = {
-	"Critical": "Unit on QC Hold; do not pressurize, install or ship until resolved.",
+	"Critical": "Unit on QC Hold; do not pressurize, install or ship until resolved, except for a "
+	"controlled re-test directed by the Quality Manager.",
 	"Other": "Unit on QC Hold pending corrective action.",
 }
 
