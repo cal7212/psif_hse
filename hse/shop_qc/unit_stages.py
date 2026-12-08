@@ -4,12 +4,16 @@
 
 A unit with Required QC rows uses only its ticked stages (all required); a unit without
 rows (created before this table existed) uses every applicable stage as before.
+
+QM-165 4.1.5: unticking a stage that is Required for Release needs the Quality Manager and a
+Removal Reason; who approved it and when are stamped on the row and noted on the unit.
 """
 
 import frappe
 from frappe import _
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint, cstr, now_datetime
 
+from hse.shop_qc.roles import QUALITY_ROLES
 from hse.shop_qc.utils import STAGE_FIELDS, get_default_template, stage_applies
 
 
@@ -43,6 +47,90 @@ def set_qc_stages(doc) -> None:
 		row.sequence = stage.sequence
 		if stage.is_final_release:
 			row.required = 1
+	check_stage_removals(doc)
+
+
+def system_save() -> bool:
+	return bool(frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch)
+
+
+def check_stage_removals(doc) -> None:
+	"""QM-165 4.1.5: only the Quality Manager removes a stage that is Required for Release from
+	a unit's Required QC, and only with a reason. A stage that is ticked again loses its removal
+	record. A ticked stage that still applies cannot be deleted from the table: untick it."""
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	was = {r.stage: r for r in before.get("qc_stages")} if before else {}
+	copied = doc.is_new() and doc.flags.get("required_qc_copied_from")
+	removed = []
+	for row in doc.get("qc_stages"):
+		if cint(row.required):
+			row.removal_reason = row.removed_by = row.removed_on = None
+			continue
+		if not cint(frappe.get_cached_value("QC Stage", row.stage, "is_required")):
+			continue  # an optional stage (for example, Light Assembly Electrical & Controls)
+		old = was.get(row.stage)
+		if old is not None and not cint(old.required):
+			# Removed earlier: keep the approval, and the reason cannot be changed afterwards.
+			row.removal_reason, row.removed_by, row.removed_on = (
+				old.get("removal_reason"),
+				old.get("removed_by"),
+				old.get("removed_on"),
+			)
+			continue
+		if copied and row.get("removed_by") and cstr(row.get("removal_reason")).strip():
+			continue  # copied from another unit of the order, where it was approved
+		removed.append(row)
+
+	if before and not system_save():
+		current = {r.stage for r in doc.get("qc_stages")}
+		for stage, old in was.items():
+			if stage in current or not cint(old.required):
+				continue
+			s = frappe.get_cached_doc("QC Stage", stage)
+			if cint(s.is_required) and stage_applies(s, doc.shop, doc.job_type):
+				frappe.throw(
+					_(
+						"Required QC: stage {0} was deleted from the table. Untick it instead and give a Removal Reason (QM-165 4.1.5)."
+					).format(frappe.bold(stage)),
+					title=_("Stage Removal"),
+				)
+
+	if not removed or system_save() or frappe.flags.skip_required_qc:
+		return
+	if not set(frappe.get_roles()) & set(QUALITY_ROLES):
+		frappe.throw(
+			_(
+				"Only the Quality Manager can remove {0} from Required QC (QM-165 4.1.5). Ask the Quality Manager to untick it."
+			).format(", ".join(frappe.bold(r.stage) for r in removed)),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
+	missing = [r.stage for r in removed if not cstr(r.get("removal_reason")).strip()]
+	if missing:
+		frappe.throw(
+			_("Enter a Removal Reason for {0} on the Required QC table (QM-165 4.1.5).").format(
+				", ".join(frappe.bold(s) for s in missing)
+			),
+			title=_("Removal Reason Required"),
+		)
+	for row in removed:
+		row.removal_reason = cstr(row.removal_reason).strip()
+		row.removed_by = frappe.session.user
+		row.removed_on = now_datetime()
+		doc.flags.required_qc_removals = [*doc.flags.get("required_qc_removals", []), row.stage]
+
+
+def note_stage_removals(doc) -> None:
+	"""Unit timeline: which stages the Quality Manager removed from Required QC, and why."""
+	for row in doc.get("qc_stages"):
+		if row.stage in (doc.flags.get("required_qc_removals") or []):
+			doc.add_comment(
+				"Info",
+				_("{0} removed from Required QC: {1}").format(
+					row.stage, frappe.utils.escape_html(row.removal_reason)
+				),
+			)
+	doc.flags.required_qc_removals = []
 
 
 def get_unit_stage_selection(qc_unit: str | None) -> set | None:

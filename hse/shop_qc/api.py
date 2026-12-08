@@ -207,6 +207,10 @@ def _apply_trulinx_status(doc) -> None:
 	elif trx in SHIPPED_STATUSES or doc.trulinx_ship_date:
 		if doc.status == "Released":
 			doc.status = "Shipped"
+		elif doc.status != "Shipped" and doc.get("concession_approved"):
+			# QM-165 4.3.8: shipped before release under an approved concession. The unit keeps its
+			# QC status so the open items can still be inspected and closed.
+			doc.shipped_under_concession = 1
 		elif doc.status != "Shipped":
 			doc.qc_flag = _("TrulinX shows this unit shipped/invoiced but QC status is {0}.").format(
 				doc.status

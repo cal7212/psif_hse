@@ -10,3 +10,9 @@ ERPNext's Manufacturing Manager keeps the same Shop QC rights, so Operations sta
 PRODUCTION_MANAGER = "Production Manager"
 MANUFACTURING_MANAGER = "Manufacturing Manager"
 OPERATIONS_ROLES = (PRODUCTION_MANAGER, MANUFACTURING_MANAGER)
+# QM-165 Section 2.1 / A.1: the Quality Manager position (the Production Manager holds this role
+# while acting as alternate). System Manager is the administrator's way in.
+QUALITY_MANAGER = "Quality Manager"
+QUALITY_ROLES = (QUALITY_MANAGER, "System Manager")
+# QM-165 4.5.3: who may cancel a Rejected inspection (it also cancels the Rework or NCR).
+CANCEL_REJECTED_ROLES = (QUALITY_MANAGER, *OPERATIONS_ROLES, "System Manager")

@@ -20,6 +20,7 @@ from hse.shop_qc.doctype.qc_inspection.qc_inspection import (
 	evaluate_proof,
 	get_stage_test_rows,
 	parse_number,
+	set_cancel_reason,
 )
 from hse.shop_qc.doctype.qc_unit.qc_unit import (
 	crimp_diameter_warning,
@@ -777,7 +778,19 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Cancel these submitted"):
 			frappe.delete_doc("Nonconformance Report", ncr)
 		bad.reload()
+		with self.assertRaisesRegex(frappe.ValidationError, "Cancel Reason"):
+			bad.cancel()  # QM-165 4.5.3: a Rejected inspection is cancelled only with a reason
+		bad.reload()
+		set_cancel_reason(bad.name, "Entered on the wrong unit")
+		bad.reload()
 		bad.cancel()
+		self.assertEqual(frappe.db.get_value("Nonconformance Report", ncr, "status"), "Cancelled")
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Nonconformance Report", "reference_name": ncr},
+			pluck="content",
+		)
+		self.assertTrue(any("Entered on the wrong unit" in (c or "") for c in comments))
 		frappe.delete_doc("Nonconformance Report", ncr)
 		self.assertFalse(frappe.db.exists("Nonconformance Report", ncr))
 		self.assertIsNone(frappe.db.get_value("QC Inspection", bad.name, "non_conformance"))
@@ -939,8 +952,20 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		unit = frappe.get_doc("QC Unit", WO)
 		for row in unit.qc_stages:
 			row.required = 0 if row.stage in ("_T Test", "_T Release") else row.required
+		with self.assertRaisesRegex(frappe.ValidationError, "Removal Reason"):
+			unit.save()  # QM-165 4.1.5: a Required for Release stage is removed only with a reason
+		unit.reload()
+		for row in unit.qc_stages:
+			if row.stage in ("_T Test", "_T Release"):
+				row.required = 0
+				row.removal_reason = "Customer waived the test"
 		unit.save()
 		self.assertEqual([r.stage for r in unit.qc_stages if r.required], ["_T Assembly", "_T Release"])
+		removed = next(r for r in unit.qc_stages if r.stage == "_T Test")
+		self.assertEqual(removed.removed_by, frappe.session.user)
+		self.assertTrue(removed.removed_on)
+		release_row = next(r for r in unit.qc_stages if r.stage == "_T Release")
+		self.assertFalse(release_row.removed_by)  # final release stays ticked, nothing removed
 		self.assertNotIn("_T Test", get_applicable_stages(WO))
 		with self.assertRaisesRegex(frappe.ValidationError, "Required QC"):
 			self.make("_T Test", reading=3000, submit=False)
@@ -1609,7 +1634,14 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				frappe.db.set_value("QC Stage", stage, "requires_build_package", 0)
 
 	def test_cross_functional_release(self):
-		from hse.shop_qc.release import RELEASE_FUNCTIONS, confirm_release
+		from hse.shop_qc.release import (
+			ACCOUNTING,
+			OPERATIONS,
+			PM_SALES,
+			RELEASE_FUNCTIONS,
+			confirm_release,
+			withdraw_release_confirmation,
+		)
 
 		frappe.db.set_value("Build Shop", SHOP, "cross_functional_release", 1)
 		frappe.clear_document_cache("Build Shop", SHOP)
@@ -1622,16 +1654,82 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				unit.save()  # rows change through confirm_release only
 			self.make("_T Assembly")
 			self.make("_T Test", reading=3000)
+			with self.assertRaises(frappe.ValidationError):
+				confirm_release(WO, OPERATIONS)  # QM-165 4.3.5: not before the final release inspection
 			self.make("_T Release")
 			self.assertEqual(self.status(), "Ready for Release")  # Quality alone is not release
-			for function in RELEASE_FUNCTIONS[:-1]:
-				confirm_release(WO, function)
+			confirm_release(WO, PM_SALES)
+			with self.assertRaises(frappe.ValidationError):
+				confirm_release(WO, OPERATIONS)  # Accounting has not confirmed
+			confirm_release(WO, ACCOUNTING, note="No billing hold")
 			self.assertEqual(self.status(), "Ready for Release")
-			confirm_release(WO, RELEASE_FUNCTIONS[-1], note="No billing hold")
+			confirm_release(WO, OPERATIONS)
+			self.assertEqual(self.status(), "Released")
+			# QM-165 4.3.6: Released By is whoever gave the Operations release.
+			self.assertEqual(frappe.db.get_value("QC Unit", WO, "released_by"), frappe.session.user)
+			# Another function withdrawing also withdraws Operations, which must confirm again last.
+			withdraw_release_confirmation(WO, ACCOUNTING, reason="Customer credit hold")
+			self.assertEqual(self.status(), "Ready for Release")
+			unit = frappe.get_doc("QC Unit", WO)
+			ops = next(r for r in unit.release_confirmations if r.function == OPERATIONS)
+			self.assertFalse(ops.confirmed_on)
+			confirm_release(WO, ACCOUNTING, note="Hold lifted")
+			self.assertEqual(self.status(), "Ready for Release")
+			confirm_release(WO, OPERATIONS)
 			self.assertEqual(self.status(), "Released")
 		finally:
 			frappe.db.set_value("Build Shop", SHOP, "cross_functional_release", 0)
 			frappe.clear_document_cache("Build Shop", SHOP)
+
+	def test_raise_rework_or_ncr_outside_inspection(self):
+		"""QM-165 4.6.14: the Quality Manager raises a Rework or NCR on the unit itself; after
+		shipment only an NCR, and the unit stays Shipped."""
+		from hse.shop_qc.nonconformance import raise_on_unit
+
+		name = raise_on_unit(WO, "Rework", "Paint damage on the frame found during assembly")
+		rw = frappe.db.get_value(
+			"Nonconformance Report", name, ["record_type", "qc_unit", "qc_inspection"], as_dict=True
+		)
+		self.assertTrue(name.startswith("QA-RW-"))
+		self.assertEqual((rw.record_type, rw.qc_unit, rw.qc_inspection), ("Rework", WO, None))
+		self.assertEqual(self.status(), "QC Hold")
+		frappe.db.set_value("QC Unit", WO, "status", "Shipped")
+		with self.assertRaisesRegex(frappe.ValidationError, "NCR"):
+			raise_on_unit(WO, "Rework", "Leak reported by the customer")
+		ncr = raise_on_unit(WO, "NCR", "Leak reported by the customer", severity="High")
+		nc = frappe.db.get_value("Nonconformance Report", ncr, ["record_type", "source"], as_dict=True)
+		self.assertEqual((nc.record_type, nc.source), ("NCR", "Customer"))
+		self.assertEqual(self.status(), "Shipped")
+
+	def test_release_concession(self):
+		"""QM-165 4.3.8: Quality and Operations approve (two different people), the customer's
+		approval is attached when needed, and changing the concession clears the approvals."""
+		from hse.shop_qc import release
+
+		unit = frappe.get_doc("QC Unit", WO)
+		with self.assertRaises(frappe.ValidationError):
+			release.approve_release_concession(WO, "Quality")  # no open items yet
+		unit.concession_open_items = "Final paint touch-up at site by 12/20"
+		unit.concession_customer_approval_needed = 1
+		unit.save()
+		release.approve_release_concession(WO, "Quality")
+		with self.assertRaisesRegex(frappe.ValidationError, "two different people"):
+			release.approve_release_concession(WO, "Operations")
+		frappe.db.set_value(
+			"QC Unit",
+			WO,
+			{"concession_operations_by": "Guest", "concession_operations_on": frappe.utils.now()},
+		)
+		unit.reload()
+		unit.save()
+		self.assertEqual(unit.concession_approved, 0)  # customer approval not attached
+		unit.concession_customer_approval = "/files/_t_customer_ok.pdf"
+		unit.save()
+		self.assertEqual(unit.concession_approved, 0)  # changing the concession cleared the approvals
+		self.assertFalse(unit.concession_quality_by)
+		unit.concession_quality_by = "Administrator"
+		with self.assertRaisesRegex(frappe.ValidationError, "Release Concession buttons"):
+			unit.save()
 
 	def test_welding_two_tiers(self):
 		from hse.shop_qc.doctype.qc_inspection.qc_inspection import unit_text_value

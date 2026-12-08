@@ -273,6 +273,17 @@
   "print_photos",
   "section_release_confirmations",
   "release_confirmations",
+  "section_release_concession",
+  "concession_open_items",
+  "concession_customer_approval_needed",
+  "concession_customer_approval",
+  "column_break_concession",
+  "concession_quality_by",
+  "concession_quality_on",
+  "concession_operations_by",
+  "concession_operations_on",
+  "concession_approved",
+  "shipped_under_concession",
   "section_post_ship",
   "post_shipment_reviews",
   "review_date",
@@ -1889,6 +1900,88 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "concession_open_items",
+   "depends_on": "eval:!doc.__islocal && (doc.concession_open_items || !['Released','Shipped','Cancelled'].includes(doc.status))",
+   "fieldname": "section_release_concession",
+   "fieldtype": "Section Break",
+   "label": "Release Concession (QM-165 4.3.8)"
+  },
+  {
+   "description": "Only for a unit that must ship before it is Released. List each open item and how and when it will be closed. The Quality Manager and the Production Manager then approve with the Release Concession buttons.",
+   "fieldname": "concession_open_items",
+   "fieldtype": "Small Text",
+   "label": "Open Items",
+   "no_copy": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "concession_customer_approval_needed",
+   "fieldtype": "Check",
+   "label": "An Open Item Affects a Customer Requirement",
+   "no_copy": 1
+  },
+  {
+   "depends_on": "concession_customer_approval_needed",
+   "description": "The customer's written approval to ship with the open items.",
+   "fieldname": "concession_customer_approval",
+   "fieldtype": "Attach",
+   "label": "Customer Approval",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_concession",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "concession_quality_by",
+   "fieldtype": "Link",
+   "label": "Quality Approval By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "concession_quality_on",
+   "fieldtype": "Datetime",
+   "label": "Quality Approval On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "concession_operations_by",
+   "fieldtype": "Link",
+   "label": "Operations Approval By",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "concession_operations_on",
+   "fieldtype": "Datetime",
+   "label": "Operations Approval On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Both approvals given, and the customer's approval attached where needed.",
+   "fieldname": "concession_approved",
+   "fieldtype": "Check",
+   "label": "Concession Approved",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Set by the TrulinX sync when the unit shipped before release under an approved concession.",
+   "fieldname": "shipped_under_concession",
+   "fieldtype": "Check",
+   "label": "Shipped Under Concession",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
    "depends_on": "eval:['Shipped','Released'].includes(doc.status) || (doc.post_shipment_reviews || []).length",
    "fieldname": "section_post_ship",
    "fieldtype": "Section Break",
@@ -1955,7 +2048,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-08 08:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit",

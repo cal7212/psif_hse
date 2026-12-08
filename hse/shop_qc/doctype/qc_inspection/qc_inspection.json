@@ -58,6 +58,7 @@
   "section_sign",
   "test_report",
   "remarks",
+  "cancel_reason",
   "column_break_s",
   "signature",
   "amended_from"
@@ -429,6 +430,16 @@
    "label": "Remarks"
   },
   {
+   "allow_on_submit": 1,
+   "depends_on": "eval:doc.cancel_reason || doc.docstatus == 2",
+   "description": "Required to cancel a Rejected inspection (QM-165 4.5.3). Entered when the inspection is cancelled.",
+   "fieldname": "cancel_reason",
+   "fieldtype": "Small Text",
+   "label": "Cancel Reason",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_s",
    "fieldtype": "Column Break"
   },
@@ -449,7 +460,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 08:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Inspection",

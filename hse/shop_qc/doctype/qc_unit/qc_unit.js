@@ -60,6 +60,118 @@ function hse_release_confirmation_buttons(frm) {
 	});
 }
 
+// QM-165 4.3.8: a unit that must ship before it is Released needs a release concession,
+// approved by the Quality Manager and the Production Manager (two different people).
+function hse_release_concession_buttons(frm) {
+	if (frm.is_new() || !frm.doc.concession_open_items) return;
+	if (["Released", "Shipped", "Cancelled"].includes(frm.doc.status)) return;
+	const call = (method, args) =>
+		frappe
+			.xcall(`hse.shop_qc.release.${method}`, { qc_unit: frm.doc.name, ...args })
+			.then(() => frm.reload_doc());
+	const group = __("Release Concession");
+	if (
+		!frm.doc.concession_quality_by &&
+		frappe.user.has_role(["Quality Manager", "System Manager"])
+	) {
+		frm.add_custom_button(
+			__("Approve (Quality)"),
+			() => call("approve_release_concession", { function: "Quality" }),
+			group
+		);
+	}
+	if (
+		!frm.doc.concession_operations_by &&
+		frappe.user.has_role(["Production Manager", "Manufacturing Manager", "System Manager"])
+	) {
+		frm.add_custom_button(
+			__("Approve (Operations)"),
+			() => call("approve_release_concession", { function: "Operations" }),
+			group
+		);
+	}
+	if (frm.doc.concession_quality_by || frm.doc.concession_operations_by) {
+		frm.add_custom_button(
+			__("Withdraw"),
+			() =>
+				frappe.prompt(
+					{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+					(v) => call("withdraw_release_concession", { reason: v.reason }),
+					__("Withdraw release concession")
+				),
+			group
+		);
+	}
+	if (frm.doc.concession_approved) {
+		frm.dashboard.add_comment(
+			__("Release concession approved: this unit may ship before it is Released."),
+			"orange",
+			true
+		);
+	}
+}
+
+// QM-165 4.6.14: the Quality Manager raises a Rework or NCR for a nonconformance found outside
+// an inspection. After shipment only an NCR can be raised.
+function hse_raise_nonconformance(frm) {
+	const shipped = frm.doc.status === "Shipped";
+	const d = new frappe.ui.Dialog({
+		title: __("Raise Rework / NCR"),
+		fields: [
+			{
+				fieldname: "record_type",
+				fieldtype: "Select",
+				label: __("Record Type"),
+				options: shipped ? ["NCR"] : ["Rework", "NCR"],
+				default: shipped ? "NCR" : "Rework",
+				reqd: 1,
+				description: __(
+					"Rework if it can be reworked to the drawing or specification; NCR if any QM-104 criterion applies."
+				),
+			},
+			{
+				fieldname: "description",
+				fieldtype: "Small Text",
+				label: __("What was found"),
+				reqd: 1,
+			},
+			{
+				fieldname: "severity",
+				fieldtype: "Select",
+				label: __("Severity"),
+				options: ["Low", "Medium", "High", "Critical"],
+				default: "Medium",
+				reqd: 1,
+			},
+			{
+				fieldname: "source",
+				fieldtype: "Select",
+				label: __("Source"),
+				options: [
+					"",
+					"In-Process Inspection",
+					"Final Inspection",
+					"Customer",
+					"Supplier",
+					"Other",
+				],
+				default: shipped ? "Customer" : "",
+				depends_on: "eval:doc.record_type == 'NCR'",
+			},
+		],
+		primary_action_label: __("Raise"),
+		primary_action(v) {
+			frappe
+				.xcall("hse.shop_qc.nonconformance.raise_on_unit", { qc_unit: frm.doc.name, ...v })
+				.then((name) => {
+					d.hide();
+					frappe.set_route("Form", "Nonconformance Report", name);
+				});
+		},
+	});
+	d.show();
+}
+
 // Load a QC Document Template into a document table. Keeps the reference and attachment
 // already entered for any document that is still on the list.
 function hse_load_document_template(frm, link, table) {
@@ -231,6 +343,18 @@ frappe.ui.form.on("QC Unit", {
 			);
 		}
 		hse_release_confirmation_buttons(frm);
+		hse_release_concession_buttons(frm);
+		if (
+			!frm.is_new() &&
+			frm.doc.status !== "Cancelled" &&
+			frappe.user.has_role(["Quality Manager", "System Manager"])
+		) {
+			frm.add_custom_button(
+				__("Rework / NCR"),
+				() => hse_raise_nonconformance(frm),
+				__("Create")
+			);
+		}
 		if (frm.doc.repair_record) {
 			frm.add_custom_button(
 				__("Quality and Repair Record"),

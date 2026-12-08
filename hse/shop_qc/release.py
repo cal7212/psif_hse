@@ -6,7 +6,11 @@
   stages flagged Requires Build Package Release can be completed.
 - 8.6 Cross-functional release: on shops with Cross-Functional Release, a new-build system unit
   is Released only when the final release inspection is accepted (Quality) and Project
-  Management / Sales, Operations and Accounting have each confirmed.
+  Management / Sales, Operations and Accounting have each confirmed. QM-165 4.3.5: Operations
+  confirms last, as the final approval, and is Released By.
+- QM-165 4.3.8 Release concession: a unit that must ship before it is Released ships only with
+  the Quality Manager's and the Production Manager's approval (two different people), and the
+  customer's written approval when an open item affects a customer requirement.
 - 4.2.1 / 7.2 / 8.5.2 Welding, in two tiers set by the unit's Welding Standard:
   a code required by design or the customer brings full material and filler-metal
   traceability (Material Test Reports required) and code-qualified welders; PSIF workmanship
@@ -17,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, get_datetime, getdate, now_datetime
 
-from hse.shop_qc.roles import OPERATIONS_ROLES
+from hse.shop_qc.roles import OPERATIONS_ROLES, QUALITY_ROLES
 
 PM_SALES, OPERATIONS, ACCOUNTING = "Project Management / Sales", "Operations / Production", "Accounting"
 RELEASE_FUNCTIONS = (PM_SALES, OPERATIONS, ACCOUNTING)
@@ -74,6 +78,7 @@ def needs_cross_functional_release(unit) -> bool:
 def validate_unit(doc) -> None:
 	stamp_build_package(doc)
 	set_release_confirmations(doc)
+	validate_concession(doc)
 	validate_weld_traceability(doc)
 	warn_missing_group_flow(doc)
 
@@ -124,22 +129,88 @@ def set_release_confirmations(doc) -> None:
 			doc.append("release_confirmations", {"function": function})
 
 
+def confirmation_rows(qc_unit: str) -> dict:
+	"""{function: row} of the confirmed functions on a unit."""
+	rows = frappe.get_all(
+		"QC Release Confirmation",
+		filters={"parenttype": "QC Unit", "parent": qc_unit},
+		fields=["function", "confirmed_by", "confirmed_on"],
+	)
+	return {r.function: r for r in rows if r.confirmed_on}
+
+
 def confirmations_complete(qc_unit: str) -> tuple[bool, list[str], object]:
-	"""(complete, functions still to confirm, latest confirmation time)."""
+	"""(complete, functions still to confirm, latest confirmation time).
+
+	QM-165 4.3.5-4.3.6: Operations gives the final approval, so the confirmations are complete
+	only when Operations confirmed after PM / Sales and Accounting. If it did not, Operations is
+	reported as still to confirm."""
 	unit = frappe.db.get_value(
 		"QC Unit", qc_unit, ["shop", "job_type", "product_type", "installed_in"], as_dict=True
 	)
 	if not unit or not needs_cross_functional_release(unit):
 		return True, [], None
-	rows = frappe.get_all(
-		"QC Release Confirmation",
-		filters={"parenttype": "QC Unit", "parent": qc_unit},
-		fields=["function", "confirmed_on"],
-	)
-	done = {r.function: r.confirmed_on for r in rows if r.confirmed_on}
+	done = confirmation_rows(qc_unit)
 	missing = [f for f in RELEASE_FUNCTIONS if f not in done]
-	latest = max((get_datetime(v) for v in done.values()), default=None)
+	if not missing and not operations_confirmed_last(done):
+		missing = [OPERATIONS]
+	latest = max((get_datetime(r.confirmed_on) for r in done.values()), default=None)
 	return not missing, missing, latest
+
+
+def operations_confirmed_last(done: dict) -> bool:
+	ops = done.get(OPERATIONS)
+	if not ops:
+		return False
+	others = [get_datetime(r.confirmed_on) for f, r in done.items() if f != OPERATIONS]
+	return all(get_datetime(ops.confirmed_on) >= t for t in others)
+
+
+def release_authority(qc_unit: str, final_inspection) -> tuple[bool, str | None, object]:
+	"""(released, Released By, Released On) for a unit whose final release inspection is accepted.
+
+	QM-165 4.3.6: on a unit that needs cross-functional release, the Operations confirmation is
+	the final approval. It must come after the accepted final release inspection and the other
+	two confirmations, and its confirmer is Released By. Other units are released by the
+	accepted final release inspection."""
+	confirmed, _missing, _latest = confirmations_complete(qc_unit)
+	if not confirmed:
+		return False, None, None
+	ops = confirmation_rows(qc_unit).get(OPERATIONS)
+	if not ops:
+		return True, None, None  # no cross-functional release on this unit
+	if final_inspection.get("inspection_date") and get_datetime(ops.confirmed_on) < get_datetime(
+		final_inspection.inspection_date
+	):
+		return False, None, None  # Operations confirmed before the final release inspection
+	return True, ops.confirmed_by, ops.confirmed_on
+
+
+def final_release_accepted(qc_unit: str):
+	"""The unit's accepted final release inspection, or None."""
+	from hse.shop_qc.utils import get_accepted_by_stage, get_final_stage, get_stages
+
+	final = get_final_stage(get_stages(qc_unit))
+	return get_accepted_by_stage(qc_unit).get(final.name) if final else None
+
+
+def check_operations_last(doc) -> None:
+	"""QM-165 4.3.5: Operations confirms only after the final release inspection is accepted and
+	PM / Sales and Accounting have confirmed."""
+	if not needs_cross_functional_release(doc):
+		return
+	waiting = []
+	if not final_release_accepted(doc.name):
+		waiting.append(_("the Final Release inspection is Accepted"))
+	done = {r.function for r in doc.release_confirmations if r.confirmed_on}
+	waiting += [_("{0} has confirmed").format(_(f)) for f in (PM_SALES, ACCOUNTING) if f not in done]
+	if waiting:
+		frappe.throw(
+			_("Operations release is the final approval (QM-165 4.3.5). Confirm it after {0}.").format(
+				_(" and ").join(waiting)
+			),
+			title=_("Not Ready for Operations Release"),
+		)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -153,9 +224,14 @@ def confirm_release(qc_unit: str, function: str, note: str | None = None) -> dic
 	doc = frappe.get_doc("QC Unit", qc_unit)
 	if doc.status in ("Shipped", "Cancelled"):
 		frappe.throw(_("QC Unit {0} is {1}.").format(qc_unit, doc.status))
+	if function == OPERATIONS:
+		check_operations_last(doc)
 	row = next((r for r in doc.release_confirmations if r.function == function), None)
 	if not row:
 		row = doc.append("release_confirmations", {"function": function})
+	comment = _("{0} confirmed release").format(_(function))
+	if function != OPERATIONS:
+		comment += clear_operations_confirmation(doc, _("{0} confirmed after it").format(_(function)))
 	row.update(
 		{
 			"confirmed_by": frappe.session.user,
@@ -164,7 +240,7 @@ def confirm_release(qc_unit: str, function: str, note: str | None = None) -> dic
 			"note": cstr(note).strip() or None,
 		}
 	)
-	return save_confirmations(doc, _("{0} confirmed release").format(_(function)))
+	return save_confirmations(doc, comment)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -179,7 +255,21 @@ def withdraw_release_confirmation(qc_unit: str, function: str, reason: str) -> d
 	for row in doc.release_confirmations:
 		if row.function == function:
 			row.update({"confirmed_by": None, "confirmed_by_name": None, "confirmed_on": None, "note": None})
-	return save_confirmations(doc, _("{0} withdrew release: {1}").format(_(function), reason))
+	comment = _("{0} withdrew release: {1}").format(_(function), reason)
+	if function != OPERATIONS:
+		comment += clear_operations_confirmation(doc, _("{0} withdrew").format(_(function)))
+	return save_confirmations(doc, comment)
+
+
+def clear_operations_confirmation(doc, why: str) -> str:
+	"""QM-165 4.3.5: Operations must confirm last. When another function confirms or withdraws
+	after Operations has confirmed, the Operations confirmation is withdrawn so that Operations
+	confirms again. Returns text for the unit's comment."""
+	for row in doc.release_confirmations:
+		if row.function == OPERATIONS and row.confirmed_on:
+			row.update({"confirmed_by": None, "confirmed_by_name": None, "confirmed_on": None, "note": None})
+			return " " + _("Operations release withdrawn ({0}); Operations confirms again last.").format(why)
+	return ""
 
 
 def save_confirmations(doc, comment: str) -> dict:
@@ -191,6 +281,112 @@ def save_confirmations(doc, comment: str) -> dict:
 	doc.add_comment("Info", comment)
 	status = update_unit_status(doc.name)
 	return {"status": status}
+
+
+# ---------------------------------------------------------------- release concession
+CONCESSION_QUALITY, CONCESSION_OPERATIONS = "Quality", "Operations"
+CONCESSION_ROLES = {
+	CONCESSION_QUALITY: QUALITY_ROLES,
+	CONCESSION_OPERATIONS: (*OPERATIONS_ROLES, "System Manager"),
+}
+CONCESSION_FIELDS = (
+	"concession_open_items",
+	"concession_customer_approval_needed",
+	"concession_customer_approval",
+)
+CONCESSION_APPROVAL_FIELDS = (
+	"concession_quality_by",
+	"concession_quality_on",
+	"concession_operations_by",
+	"concession_operations_on",
+)
+CONCESSION_CLOSED = ("Released", "Shipped", "Cancelled")
+
+
+def concession_complete(doc) -> bool:
+	return bool(
+		cstr(doc.get("concession_open_items")).strip()
+		and doc.get("concession_quality_by")
+		and doc.get("concession_operations_by")
+		and (not doc.get("concession_customer_approval_needed") or doc.get("concession_customer_approval"))
+	)
+
+
+def validate_concession(doc) -> None:
+	"""Approvals change only through the Release Concession buttons, and are cleared when the
+	open items or the customer approval change after they were given."""
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	if before and not doc.flags.concession_change and not system_save():
+		if any(cstr(doc.get(f)) != cstr(before.get(f)) for f in CONCESSION_APPROVAL_FIELDS):
+			frappe.throw(
+				_("Release concession approvals are given with the Release Concession buttons only."),
+				title=_("Release Concession"),
+			)
+		approved = before.get("concession_quality_by") or before.get("concession_operations_by")
+		if approved and any(cstr(doc.get(f)) != cstr(before.get(f)) for f in CONCESSION_FIELDS):
+			for f in CONCESSION_APPROVAL_FIELDS:
+				doc.set(f, None)
+			frappe.msgprint(
+				_("The release concession changed, so its approvals were cleared. Approve it again."),
+				indicator="orange",
+				alert=True,
+			)
+	if doc.is_new():
+		for f in CONCESSION_APPROVAL_FIELDS:
+			doc.set(f, None)
+	doc.concession_approved = 1 if concession_complete(doc) else 0
+
+
+@frappe.whitelist(methods=["POST"])
+def approve_release_concession(qc_unit: str, function: str) -> dict:
+	"""QM-165 4.3.8: the Quality Manager and the Production Manager each approve shipping a unit
+	before it is Released."""
+	if function not in CONCESSION_ROLES:
+		frappe.throw(_("Unknown approval {0}.").format(function))
+	frappe.has_permission("QC Unit", "read", qc_unit, throw=True)
+	if not set(frappe.get_roles()) & set(CONCESSION_ROLES[function]):
+		frappe.throw(
+			_("You cannot give the {0} approval of a release concession.").format(_(function)),
+			frappe.PermissionError,
+		)
+	doc = frappe.get_doc("QC Unit", qc_unit)
+	if doc.status in CONCESSION_CLOSED:
+		frappe.throw(_("QC Unit {0} is {1}: no release concession is needed.").format(qc_unit, doc.status))
+	if not cstr(doc.get("concession_open_items")).strip():
+		frappe.throw(_("List the Open Items and save the unit before approving the concession."))
+	key = "quality" if function == CONCESSION_QUALITY else "operations"
+	other = "operations" if key == "quality" else "quality"
+	if doc.get(f"concession_{other}_by") == frappe.session.user:
+		frappe.throw(
+			_(
+				"The Quality and Operations approvals of a release concession must be given by two different people."
+			),
+			title=_("Release Concession"),
+		)
+	doc.set(f"concession_{key}_by", frappe.session.user)
+	doc.set(f"concession_{key}_on", now_datetime())
+	return save_concession(doc, _("{0} approved the release concession.").format(_(function)))
+
+
+@frappe.whitelist(methods=["POST"])
+def withdraw_release_concession(qc_unit: str, reason: str) -> dict:
+	if not cstr(reason).strip():
+		frappe.throw(_("Give a reason for withdrawing the concession."))
+	roles = set(frappe.get_roles())
+	if not roles & (set(CONCESSION_ROLES[CONCESSION_QUALITY]) | set(CONCESSION_ROLES[CONCESSION_OPERATIONS])):
+		frappe.throw(_("You cannot withdraw a release concession."), frappe.PermissionError)
+	doc = frappe.get_doc("QC Unit", qc_unit)
+	for f in CONCESSION_APPROVAL_FIELDS:
+		doc.set(f, None)
+	return save_concession(doc, _("Release concession withdrawn: {0}").format(reason))
+
+
+def save_concession(doc, comment: str) -> dict:
+	doc.flags.concession_change = True
+	doc.flags.ignore_permissions = True
+	doc.save()
+	doc.add_comment("Info", comment)
+	return {"concession_approved": doc.concession_approved}
 
 
 # ---------------------------------------------------------------- weld traceability

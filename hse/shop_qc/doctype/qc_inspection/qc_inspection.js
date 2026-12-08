@@ -49,6 +49,50 @@ frappe.ui.form.on("QC Inspection", {
 		}
 	},
 
+	// QM-165 4.5.3: a Rejected inspection is cancelled only with a reason, which is kept on the
+	// inspection and on the Rework or NCR it cancels.
+	before_cancel(frm) {
+		if (frm.doc.status !== "Rejected") return;
+		return new Promise((resolve) => {
+			let done = false;
+			const finish = (ok) => {
+				if (done) return;
+				done = true;
+				if (!ok) frappe.validated = false;
+				resolve();
+			};
+			const d = new frappe.ui.Dialog({
+				title: __("Cancel Rejected Inspection"),
+				fields: [
+					{
+						fieldname: "reason",
+						fieldtype: "Small Text",
+						label: __("Cancel Reason"),
+						reqd: 1,
+					},
+				],
+				primary_action_label: __("Continue"),
+				primary_action(v) {
+					frappe
+						.xcall(`${QCI_METHOD}.set_cancel_reason`, {
+							name: frm.doc.name,
+							reason: v.reason,
+						})
+						.then(
+							() => {
+								frm.doc.cancel_reason = v.reason;
+								finish(true); // before hide: onhide would otherwise stop the cancel
+								d.hide();
+							},
+							() => finish(false)
+						);
+				},
+			});
+			d.onhide = () => finish(false);
+			d.show();
+		});
+	},
+
 	refresh(frm) {
 		hse_set_photo_items(frm);
 		const onload = frm.doc.__onload || {};

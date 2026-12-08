@@ -27,6 +27,7 @@ from hse.hse.instruments import (
 )
 from hse.shop_qc import change_control, missing_parts, sub_assemblies
 from hse.shop_qc.doctype.qc_unit.qc_unit import format_iso_code, hose_spec, iso_within
+from hse.shop_qc.roles import CANCEL_REJECTED_ROLES
 from hse.shop_qc.unit_stages import get_unit_stage_selection
 from hse.shop_qc.utils import (
 	LOCKED_STATUSES,
@@ -1148,6 +1149,7 @@ class QCInspection(Document):
 		update_unit_status(self.qc_unit, update_modified=False)
 
 	def before_cancel(self):
+		check_cancel_rejected(self)
 		if frappe.db.get_value("QC Unit", self.qc_unit, "status") == "Shipped":
 			frappe.throw(
 				_("QC Unit {0} has shipped; its build inspections cannot be cancelled.").format(
@@ -1182,9 +1184,10 @@ class QCInspection(Document):
 			if nc.status == "Open":
 				nc.status = "Cancelled"
 				nc.flags.ignore_permissions = True
-				nc.add_comment(
-					"Info", _("Cancelled because QC Inspection {0} was cancelled.").format(self.name)
-				)
+				comment = _("Cancelled because QC Inspection {0} was cancelled.").format(self.name)
+				if cstr(self.get("cancel_reason")).strip():
+					comment += " " + _("Reason: {0}").format(escape_html(self.cancel_reason.strip()))
+				nc.add_comment("Info", comment)
 				nc.save()
 		if self.is_reinspection and self.reinspection_of:
 			orig_nc = frappe.db.get_value("QC Inspection", self.reinspection_of, "non_conformance")
@@ -1388,6 +1391,51 @@ class QCInspection(Document):
 				indicator="green",
 				alert=True,
 			)
+
+
+def can_cancel_rejected(user: str | None = None) -> bool:
+	return bool(set(frappe.get_roles(user)) & set(CANCEL_REJECTED_ROLES))
+
+
+def check_cancel_rejected(doc) -> None:
+	"""QM-165 4.5.3: cancelling a Rejected inspection also cancels its Rework or NCR, so only the
+	Quality Manager or Production Manager may do it, and only with a reason."""
+	if doc.get("status") != "Rejected" or frappe.flags.in_install or frappe.flags.in_migrate:
+		return
+	if not can_cancel_rejected():
+		frappe.throw(
+			_(
+				"Only the Quality Manager or Production Manager can cancel a Rejected inspection (QM-165 4.5.3)."
+			),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
+	if not cstr(doc.get("cancel_reason")).strip():
+		frappe.throw(
+			_("Enter a Cancel Reason before cancelling a Rejected inspection (QM-165 4.5.3)."),
+			title=_("Cancel Reason Required"),
+		)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_cancel_reason(name: str, reason: str) -> None:
+	"""Record why a submitted, Rejected inspection is about to be cancelled (QM-165 4.5.3)."""
+	doc = frappe.get_doc("QC Inspection", name)
+	doc.check_permission("cancel")
+	if doc.docstatus != 1 or doc.status != "Rejected":
+		frappe.throw(_("A Cancel Reason is entered only on a submitted, Rejected inspection."))
+	if not can_cancel_rejected():
+		frappe.throw(
+			_(
+				"Only the Quality Manager or Production Manager can cancel a Rejected inspection (QM-165 4.5.3)."
+			),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
+	reason = cstr(reason).strip()
+	if not reason:
+		frappe.throw(_("Enter a Cancel Reason."))
+	doc.db_set("cancel_reason", reason)
 
 
 def active_authorization(employee: str | None, skill: str, on_date=None) -> str | None:

@@ -145,6 +145,9 @@ def copy_unit(source, unit_no: int, qty: int | None = None):
 	# same order data as the source, so the next TrulinX sync sees it unchanged
 	new.sync_hash = source.sync_hash
 	new.flags.from_trulinx_sync = source.flags.get("from_trulinx_sync")
+	# QM-165 4.1.5: stages already removed from Required QC on the source, with the Quality
+	# Manager's approval and reason, stay removed on the copies.
+	new.flags.required_qc_copied_from = source.name
 	new.insert()
 	return new
 

@@ -9,7 +9,10 @@
   "stage",
   "sequence",
   "required",
-  "inspection"
+  "inspection",
+  "removal_reason",
+  "removed_by",
+  "removed_on"
  ],
  "fields": [
   {
@@ -37,7 +40,7 @@
    "default": "1",
    "in_list_view": 1,
    "columns": 1,
-   "description": "Untick a stage this unit does not need. Final release is always required."
+   "description": "Untick a stage this unit does not need. Final release is always required. Removing a stage that is Required for Release needs the Quality Manager and a Removal Reason (QM-165 4.1.5)."
   },
   {
    "fieldname": "inspection",
@@ -48,11 +51,33 @@
    "no_copy": 1,
    "in_list_view": 1,
    "columns": 3
+  },
+  {
+   "depends_on": "eval:!doc.required",
+   "fieldname": "removal_reason",
+   "fieldtype": "Small Text",
+   "label": "Removal Reason",
+   "description": "Why this unit does not need the stage. Required to untick a stage that is Required for Release (QM-165 4.1.5)."
+  },
+  {
+   "depends_on": "eval:doc.removed_by",
+   "fieldname": "removed_by",
+   "fieldtype": "Link",
+   "label": "Removal Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.removed_by",
+   "fieldname": "removed_on",
+   "fieldtype": "Datetime",
+   "label": "Removal Approved On",
+   "read_only": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-10-15 17:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit Stage",

@@ -151,12 +151,19 @@ def hpu_units_released(start, end):
 
 
 def hpu_shipped_before_release(start, end):
+	"""Units shipped before QC release without an approved concession (QM-165 4.3.8, 4.10.2).
+	Units shipped under a concession are reported in the detail, not counted."""
+	window = ["between", [getdate(start), getdate(end)]]
 	units = frappe.get_all(
-		"QC Unit",
-		filters={"trulinx_ship_date": ["between", [getdate(start), getdate(end)]], "qc_flag": ["is", "set"]},
-		pluck="name",
+		"QC Unit", filters={"trulinx_ship_date": window, "qc_flag": ["is", "set"]}, pluck="name"
 	)
-	return len(units), (_("Flagged: {0}").format(_names(units)) if units else _("None."))
+	conceded = frappe.get_all(
+		"QC Unit", filters={"trulinx_ship_date": window, "shipped_under_concession": 1}, pluck="name"
+	)
+	detail = _("Flagged: {0}").format(_names(units)) if units else _("None.")
+	if conceded:
+		detail += " " + _("Shipped under an approved concession: {0}").format(_names(conceded))
+	return len(units), detail
 
 
 def hpu_stage_rejections(start, end):

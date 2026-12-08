@@ -118,10 +118,13 @@ def update_unit_status(qc_unit: str, update_modified: bool = True) -> str | None
 			required_build = [s for s in required_build if not sub_assemblies.tested_with_host(s)]
 		has_any = frappe.db.exists("QC Inspection", {"qc_unit": qc_unit, "docstatus": 1})
 
-		confirmed, _missing, last_confirmed = release.confirmations_complete(qc_unit)
+		final_accepted = accepted.get(final.name) if final else None
+		confirmed, released_by, released_on = (
+			release.release_authority(qc_unit, final_accepted) if final_accepted else (False, None, None)
+		)
 		if open_ncs:
 			new_status = "QC Hold"
-		elif final and final.name in accepted and confirmed:
+		elif final_accepted and confirmed:
 			new_status = "Released"
 		elif final and final.name in accepted:
 			new_status = "Ready for Release"  # QM-400 8.6: waiting on release confirmations
@@ -132,12 +135,13 @@ def update_unit_status(qc_unit: str, update_modified: bool = True) -> str | None
 		else:
 			new_status = "Pending Build"
 
-		if new_status == "Released":
-			rel = accepted[final.name]
-			released_on = rel.inspection_date
-			if last_confirmed and (not released_on or last_confirmed > get_datetime(released_on)):
-				released_on = last_confirmed
+		if new_status == "Released" and released_by:
+			# QM-165 4.3.6: the Operations confirmation is the final approval.
 			values["released_on"] = released_on
+			values["released_by"] = released_by
+		elif new_status == "Released":
+			rel = final_accepted
+			values["released_on"] = rel.inspection_date
 			# The inspector who accepted the final release, not whoever last edited the record.
 			values["released_by"] = (
 				frappe.db.get_value("Employee", rel.inspected_by, "user_id") if rel.inspected_by else None

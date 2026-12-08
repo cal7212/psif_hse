@@ -18,7 +18,7 @@ from hse.shop_qc.multi_unit import (
 	validate_unit_numbers,
 )
 from hse.shop_qc.repair_costing import SHOP_DEFAULTS, calc_repair_costing, load_shop_defaults
-from hse.shop_qc.unit_stages import create_draft_inspections, set_qc_stages
+from hse.shop_qc.unit_stages import create_draft_inspections, note_stage_removals, set_qc_stages
 from hse.shop_qc.utils import LOCKED_STATUSES, update_unit_status
 
 REPAIR = "Repair"
@@ -129,6 +129,7 @@ class QCUnit(Document):
 		repair.validate_qc_unit(self)  # link to the Quality and Repair Record for its RA Number
 
 	def on_update(self):
+		note_stage_removals(self)  # QM-165 4.1.5
 		missing_parts.on_update_unit(self)
 		repair.on_update_qc_unit(self)
 		if self.flags.change_orders_approved and not self.flags.in_insert:
