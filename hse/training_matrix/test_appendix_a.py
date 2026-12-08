@@ -1,6 +1,6 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
-"""TRN-700 Rev 2 Appendix A: the role columns and the codes the loader and the migrate patch use."""
+"""TRN-700 Rev 1 Appendix A (after the T. Smith review): the role columns and the codes the loader and the migrate patch use."""
 
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -48,8 +48,8 @@ class UnitTestAppendixA(UnitTestCase):
 		self.assertEqual(business_days_between("2026-12-05", "2026-12-07"), 1)  # Sat to Mon
 
 
-class IntegrationTestAppendixARev2(IntegrationTestCase):
-	def test_apply_rev2_adds_outside_sales_and_raises_manager(self):
+class IntegrationTestAppendixAReviewCodes(IntegrationTestCase):
+	def test_apply_review_codes_adds_outside_sales_and_raises_manager(self):
 		"""The migrate patch: Outside Sales copies Customer Service, Manager codes are raised and
 		never lowered."""
 		aa.create_roles()
@@ -79,7 +79,7 @@ class IntegrationTestAppendixARev2(IntegrationTestCase):
 			doc.flags.skip_resync = True
 			doc.insert()
 
-		changed = aa.apply_rev2()
+		changed = aa.apply_review_codes()
 		self.assertIn("SAF-0009", changed)
 
 		def role_codes(name):
@@ -95,4 +95,70 @@ class IntegrationTestAppendixARev2(IntegrationTestCase):
 		self.assertNotIn(aa.OUTSIDE_SALES, role_codes("SAF-0002"))
 		self.assertEqual(role_codes("QMS-03")[aa.OUTSIDE_SALES], C)
 		self.assertEqual(role_codes("QMS-03")[aa.MANAGER], R)  # never lowered
-		self.assertNotIn("QMS-03", aa.apply_rev2())  # nothing left to raise
+		self.assertNotIn("QMS-03", aa.apply_review_codes())  # nothing left to raise
+
+
+class UnitTestAppendixAEhsReview(UnitTestCase):
+	def test_ehs_decisions_in_the_table(self):
+		"""The EHS Manager's decisions on the safety rows (T. Smith review)."""
+		table = {c[0]: c for c in aa.COURSES}
+		for old, new in aa.EHS_RENAMES.items():
+			self.assertNotIn(old, table)
+			self.assertIn(new, table)
+		self.assertEqual(codes(table["SAF-0002"])[aa.TECHNICIAN], C)
+		self.assertEqual(codes(table["SAF-0002"])[aa.LOGISTICS], C)
+		for course_id in ("SAF-0017", "SAF-0022", "SAF-0025"):
+			self.assertEqual(codes(table[course_id])[aa.TECHNICIAN], C, course_id)
+		for course_id in ("SAF-0003", "SAF-0006", "SAF-0008"):
+			self.assertEqual(codes(table[course_id])[aa.TECHNICIAN], R, course_id)
+		self.assertEqual(set(codes(table["QMS-06"]).values()), {C})
+		self.assertEqual(codes(table["SAF-0020"])[aa.MANAGER], C)
+		for course_id in aa.EHS_REVIEWED:
+			self.assertTrue(table[course_id][3] and table[course_id][4], course_id)  # no TBD left
+		self.assertEqual(table["SAF-0018"][4], "Supervisor Observation")
+		self.assertEqual(table["SAF-0026"][4], "LMS Acknowledgment")
+
+
+class IntegrationTestAppendixAEhsReview(IntegrationTestCase):
+	def test_apply_ehs_review_renames_and_sets_codes(self):
+		aa.create_roles()
+		table = {c[0]: c for c in aa.COURSES}
+
+		def ensure(name, title_from, roles):
+			if frappe.db.exists("Training Requirement", name):
+				doc = frappe.get_doc("Training Requirement", name)
+				doc.set("roles", [{"training_role": r, "requirement_code": c} for r, c in roles])
+				doc.delivery_method = doc.verification_method = None
+				doc.flags.skip_resync = True
+				doc.save()
+				return
+			course = table[title_from]
+			doc = frappe.get_doc(
+				{
+					"doctype": "Training Requirement",
+					"course_id": name,
+					"course_title": course[1],
+					"avenue": course[2],
+					"initial_due_basis": course[5],
+					"refresher_frequency": course[7],
+					"roles": [{"training_role": r, "requirement_code": c} for r, c in roles],
+				}
+			)
+			doc.flags.skip_resync = True
+			doc.insert()
+
+		if not frappe.db.exists("Training Requirement", "SAF-0001"):
+			ensure("SAF-TBD-ORIENT", "SAF-0001", [(aa.TECHNICIAN, R)])
+		ensure("SAF-0002", "SAF-0002", [(aa.TECHNICIAN, R), (aa.LOGISTICS, R)])
+		aa.apply_ehs_review()
+
+		self.assertTrue(frappe.db.exists("Training Requirement", "SAF-0001"))
+		self.assertFalse(frappe.db.exists("Training Requirement", "SAF-TBD-ORIENT"))
+		self.assertEqual(frappe.db.get_value("Training Requirement", "SAF-0001", "course_id"), "SAF-0001")
+		saf2 = frappe.get_doc("Training Requirement", "SAF-0002")
+		self.assertEqual(
+			{r.training_role: r.requirement_code for r in saf2.roles},
+			{aa.TECHNICIAN: C, aa.LOGISTICS: C, aa.MANAGER: C},
+		)
+		self.assertTrue(saf2.delivery_method)
+		self.assertEqual(aa.apply_ehs_review(), [])  # nothing left to change

@@ -1,6 +1,6 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
-"""TRN-701 Part 1: Training Requirements Matrix by role (TRN-700 Rev 2 Appendix A).
+"""TRN-701 Part 1: Training Requirements Matrix by role (TRN-700 Rev 1 Appendix A).
 
 R = required for the role, C = conditional (required if the task or hazard applies), — = not applicable.
 Courses a role needs through a skill (Skill Definition) are included. Three total rows close the
@@ -100,7 +100,7 @@ def execute(filters=None):
 
 def ordered_roles(roles: list[str]) -> list[str]:
 	"""Appendix A's role columns first, in its order (Outside Sales between Customer Service and
-	Manager, TRN-700 Rev 2), then any other roles in the order they were created."""
+	Manager, TRN-700 4.6.6), then any other roles in the order they were created."""
 	from hse.training_matrix.setup.appendix_a import ROLES
 
 	order = {r: i for i, r in enumerate(ROLES)}

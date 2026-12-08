@@ -1,7 +1,7 @@
-# Training Matrix (TRN-700 Rev 2)
+# Training Matrix (TRN-700 Rev 1)
 
-Phase 1: the TRN-701 Employee Training Matrix, built from TRN-700 Appendix A (Rev 2 since the
-T. Smith review: Outside Sales role, Manager codes, and the 4.9.3 conditional-course rule).
+Phase 1: the TRN-701 Employee Training Matrix, built from TRN-700 Rev 1 Appendix A (updated for
+the T. Smith review: Outside Sales role, Manager codes, and the 4.9.3 conditional-course rule).
 Phase 2: training records, competency evaluations, the Qualified Trainer register and the
 Frappe Learning integration.
 Phase 2b: skills built from courses, granted by manager authorization and mirrored to the
@@ -58,8 +58,8 @@ Frappe HR Employee Skill Map.
    also enter it themselves. Rows keep who decided, who recorded it and when; Applicability cannot
    be edited directly. A course still unconfirmed after 5 business days gets a ToDo for the
    Manager and the Training Coordinator.
-8. Sites loaded from Rev 1: the migrate patch adds the **Outside Sales** role (codes copied from
-   Customer Service) and raises the Manager codes to Rev 2 (4.9.6: C wherever another role is R,
+8. Sites loaded before the T. Smith review: the migrate patch adds the **Outside Sales** role (codes copied from
+   Customer Service) and raises the Manager codes (4.9.6: C wherever another role is R,
    R where every other role is R). Map Outside Sales to its Designations or Departments.
 
 Courses due "upon assignment" have 0 days allowed, as in the SOP, so they show as Due on the

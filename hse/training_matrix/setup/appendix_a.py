@@ -1,18 +1,19 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
-"""Training Roles and Training Requirements from TRN-700 Rev 2 Appendix A (TRN-701 Part 1).
+"""Training Roles and Training Requirements from TRN-700 Rev 1 Appendix A (TRN-701 Part 1).
 
 Run from the "Load TRN-700 Appendix A" button on the Training Requirement list, or:
 	bench --site <site> execute hse.training_matrix.setup.appendix_a.load_appendix_a
 
 Existing records are left as they are, so edits made in Frappe are never overwritten.
 Technical (TEC-) rows are illustrative in the SOP, so Managers add their own.
-Two courses have no SAF number yet; they load as SAF-TBD-* and can be renamed.
+Safety Orientation and NFPA 70E were numbered SAF-0001 and SAF-0025 in the T. Smith review; sites
+loaded before it have them as SAF-TBD-ORIENT and SAF-TBD-70E until the migrate patch renames them.
 
-Rev 2 (T. Smith review) added the Outside Sales role, whose codes follow Customer Service, and
+The T. Smith review added the Outside Sales role, whose codes follow Customer Service, and
 TRN-700 4.9.6: a Manager completes the training Required for the employees they supervise, so the
-Manager column is C wherever another role is R, and R where every other role is R. apply_rev2()
-brings a site loaded from Rev 1 up to these codes (hse.patches.training_matrix_trn700_rev2).
+Manager column is C wherever another role is R, and R where every other role is R. apply_review_codes()
+brings a site loaded before the review up to these codes (hse.patches.training_matrix_trn700_review).
 """
 
 import frappe
@@ -51,27 +52,27 @@ COURSES = [
 	 "Quiz (80%)", HIRE, 30, YEARLY, 0, None, None, 0, (R, R, R, R, R)),
 	("HR-06", "Supervisor Responsibilities", HR, "Classroom",
 	 "LMS Attendance Record", ASSIGNED, 90, ONCE, 0, "assigned on promotion", None, 0, (NA, NA, NA, NA, R)),
-	("SAF-TBD-ORIENT", "Safety Orientation (emergency action, fire prevention, injury reporting, stop-work authority)",
+	("SAF-0001", "Safety Orientation (emergency action, fire prevention, injury reporting, stop-work authority)",
 	 SAFETY, "Classroom", "Quiz (80%)", HIRE, 0, ONCE, 0, "before work", None, 0, (R, R, R, R, R)),
 	("SAF-0002", "Forklift and Industrial Trucks", SAFETY, "Classroom / Practical",
 	 "Practical Evaluation", ASSIGNED, 0, THREE_YEARS, 0, "before operation; evaluation per 29 CFR 1910.178",
-	 None, 1, (R, R, NA, NA, C)),
-	("SAF-0003", "Bloodborne Pathogens", SAFETY, None, "", ASSIGNED, 0, YEARLY, 0, None, None, 0, (R, NA, NA, NA, C)),
-	("SAF-0004", "Disciplinary Program", SAFETY, "Classroom", "", HIRE, 0, YEARLY, 0, None, 15, 0, (R, R, R, R, R)),
-	("SAF-0005", "Electrical Safety Awareness", SAFETY, "e-Learning", "", ASSIGNED, 0, YEARLY, 0, None, 22, 0,
+	 None, 1, (C, C, NA, NA, C)),
+	("SAF-0003", "Bloodborne Pathogens", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, None, 0, (R, NA, NA, NA, C)),
+	("SAF-0004", "Disciplinary Program", SAFETY, "e-Learning", "LMS Acknowledgment", HIRE, 0, YEARLY, 0, None, 15, 0, (R, R, R, R, R)),
+	("SAF-0005", "Electrical Safety Awareness", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, 22, 0,
 	 (R, R, R, R, R)),
-	("SAF-TBD-70E", "Electrical Safety / NFPA 70E (Qualified Person)", SAFETY, "Classroom / OJT",
-	 "Test and Practical", ASSIGNED, 0, YEARLY, 0, None, None, 1, (R, NA, NA, NA, C)),
+	("SAF-0025", "Electrical Safety / NFPA 70E (Qualified Person)", SAFETY, "Classroom / OJT",
+	 "Test and Practical", ASSIGNED, 0, YEARLY, 0, None, None, 1, (C, NA, NA, NA, C)),
 	("SAF-0006", "Fall Protection", SAFETY, "e-Learning", "Practical Demonstration", ASSIGNED, 0, YEARLY, 0, None,
 	 45, 0, (R, R, NA, NA, C)),
-	("SAF-0007", "Fire Protection", SAFETY, "e-Learning", "", ASSIGNED, 0, YEARLY, 0, None, 14, 0, (R, R, R, R, R)),
+	("SAF-0007", "Fire Protection", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, 14, 0, (R, R, R, R, R)),
 	("SAF-0008", "First Aid / CPR / AED", SAFETY, "External", "Valid Certificate", ASSIGNED, 0, PER_CERTIFICATION,
 	 0, "renew before expiration", None, 0, (R, NA, NA, NA, C)),
-	("SAF-0009", "General Waste Management", SAFETY, "e-Learning", "", ASSIGNED, 0, YEARLY, 0, None, 30, 0,
+	("SAF-0009", "General Waste Management", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, 30, 0,
 	 (R, R, R, R, R)),
-	("SAF-0010", "Ground Fault Protection", SAFETY, "Classroom", "", ASSIGNED, 0, YEARLY, 0, None, 10, 0,
+	("SAF-0010", "Ground Fault Protection", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, 10, 0,
 	 (R, R, NA, NA, C)),
-	("SAF-0011", "Hand and Power Tools", SAFETY, "e-Learning", "", ASSIGNED, 0, YEARLY, 0, None, 15, 0,
+	("SAF-0011", "Hand and Power Tools", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, 15, 0,
 	 (R, R, NA, NA, C)),
 	("SAF-0012", "Hazard Communication (HazCom) / GHS and Safety Data Sheets", SAFETY, "e-Learning",
 	 "Quiz (80%)", HIRE, 0, YEARLY, 0, "new chemical hazard", 26, 0, (R, R, R, R, R)),
@@ -79,25 +80,25 @@ COURSES = [
 	 14, 0, (R, R, R, R, R)),
 	("SAF-0014", "Noise Exposure / Hearing Conservation", SAFETY, "e-Learning", "LMS Completion Record",
 	 ASSIGNED, 0, YEARLY, 0, None, 22, 0, (R, R, R, R, R)),
-	("SAF-0015", "Non-DOT Drug and Alcohol Policy", SAFETY, "Classroom", "", HIRE, 0, YEARLY, 0, None, 15, 0,
+	("SAF-0015", "Non-DOT Drug and Alcohol Policy", SAFETY, "e-Learning", "LMS Acknowledgment", HIRE, 0, YEARLY, 0, None, 15, 0,
 	 (R, R, R, R, R)),
 	("SAF-0016", "Personal Protective Equipment (PPE)", SAFETY, "e-Learning / Demonstration",
 	 "Practical Demonstration", HIRE, 0, YEARLY, 0, None, 33, 0, (R, R, R, R, R)),
-	("SAF-0017", "Respirator", SAFETY, None, "", ASSIGNED, 0, YEARLY, 0, None, None, 0, (R, NA, NA, NA, C)),
-	("SAF-0018", "Risk Assessment", SAFETY, None, "", ASSIGNED, 0, YEARLY, 0, None, None, 0, (R, NA, NA, NA, C)),
-	("SAF-0019", "Spill Prevention and Response", SAFETY, None, "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, None,
+	("SAF-0017", "Respirator", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, None, 0, (C, NA, NA, NA, C)),
+	("SAF-0018", "Risk Assessment", SAFETY, "Classroom / OJT", "Supervisor Observation", ASSIGNED, 0, YEARLY, 0, None, None, 0, (R, NA, NA, NA, C)),
+	("SAF-0019", "Spill Prevention and Response", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, None,
 	 0, (R, NA, NA, NA, C)),
-	("SAF-0020", "Subcontractor Management", SAFETY, None, "", ASSIGNED, 0, YEARLY, 0, None, None, 0,
-	 (NA, NA, NA, NA, NA)),
+	("SAF-0020", "Subcontractor Management", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, None, 0,
+	 (NA, NA, NA, NA, C)),
 	("SAF-0021", "Driver Safety", SAFETY, "e-Learning", "Quiz and MVR Review", ASSIGNED, 0, YEARLY, 0, None, 16, 0,
 	 (R, R, R, R, R)),
-	("SAF-0022", "Hydrogen Sulfide (H2S)", SAFETY, None, "", ASSIGNED, 0, YEARLY, 0, None, None, 0,
-	 (R, NA, NA, NA, C)),
-	("SAF-0023", "Forklift Safety Awareness", SAFETY, "e-Learning", "", HIRE, 0, YEARLY, 0, None, 18, 0,
+	("SAF-0022", "Hydrogen Sulfide (H2S)", SAFETY, "e-Learning", "Quiz (80%)", ASSIGNED, 0, YEARLY, 0, None, None, 0,
+	 (C, NA, NA, NA, C)),
+	("SAF-0023", "Forklift Safety Awareness", SAFETY, "e-Learning", "Quiz (80%)", HIRE, 0, YEARLY, 0, None, 18, 0,
 	 (R, R, R, R, R)),
 	("SAF-0024", "Lockout / Tagout (LOTO)", SAFETY, "Classroom / OJT", "Practical Demonstration", ASSIGNED, 0,
 	 YEARLY, 0, None, None, 1, (R, NA, NA, NA, C)),
-	("SAF-0026", "Safety Manual Overview", SAFETY, "Classroom", "", HIRE, 0, ONCE, 1, None, 15, 0, (R, R, R, R, R)),
+	("SAF-0026", "Safety Manual Overview", SAFETY, "e-Learning", "LMS Acknowledgment", HIRE, 0, ONCE, 1, None, 15, 0, (R, R, R, R, R)),
 	("QMS-01", "QMS Awareness (Quality Policy, objectives, employee contribution, nonconformity)", QMS,
 	 "Classroom", "Quiz (80%)", HIRE, 90, ONCE, 0, "on significant change", None, 0, (R, R, R, R, R)),
 	("QMS-02", "Document Control (QM-005)", QMS, "Read & Acknowledge", "LMS Acknowledgment", HIRE, 0, ONCE, 1,
@@ -109,7 +110,7 @@ COURSES = [
 	("QMS-05", "Calibration and Control of Measuring Equipment", QMS, "OJT", "Practical Demonstration", ASSIGNED,
 	 0, ONCE, 0, None, None, 0, (C, NA, NA, NA, NA)),
 	("QMS-06", "Internal Auditor", QMS, "External / Classroom", "Certificate and Observed Audit", ASSIGNED, 0,
-	 ONCE, 0, "upon designation", None, 0, (NA, NA, NA, NA, C)),
+	 ONCE, 0, "upon designation", None, 0, (C, C, C, C, C)),
 	("QMS-07", "Contract Review and Customer Requirements", QMS, "OJT", "Supervisor Observation", ASSIGNED, 0,
 	 ONCE, 0, None, None, 0, (NA, NA, R, R, R)),
 ]
@@ -192,8 +193,8 @@ def find_requirement(course_id: str, title: str) -> str | None:
 	return frappe.db.get_value("Training Requirement", {"course_title": title})
 
 
-def apply_rev2() -> list[str]:
-	"""TRN-700 Rev 2 on a site loaded from Rev 1: create the Outside Sales role and raise the
+def apply_review_codes() -> list[str]:
+	"""The T. Smith review codes on a site loaded before it: create the Outside Sales role and raise the
 	Outside Sales and Manager codes to Appendix A. Codes are only added or raised, so a stricter
 	code set in Frappe is kept. Outside Sales copies the course's current Customer Service code
 	(Appendix A: Outside Sales follows Customer Service). Returns the courses changed."""
@@ -225,6 +226,61 @@ def apply_rev2() -> list[str]:
 			doc.flags.skip_resync = True
 			doc.save(ignore_permissions=True)
 			changed.append(name)
+	return changed
+
+
+# TRN-700 Rev 1, T. Smith review: decisions by the EHS Manager on the Appendix A safety rows, and
+# on QMS-06 Internal Auditor (conditional for every role).
+EHS_RENAMES = {"SAF-TBD-ORIENT": "SAF-0001", "SAF-TBD-70E": "SAF-0025"}
+EHS_REVIEWED = (
+	"SAF-0002", "SAF-0003", "SAF-0004", "SAF-0005", "SAF-0007", "SAF-0009", "SAF-0010", "SAF-0011",
+	"SAF-0015", "SAF-0017", "SAF-0018", "SAF-0019", "SAF-0020", "SAF-0022", "SAF-0023", "SAF-0025",
+	"SAF-0026", "QMS-06",
+)  # fmt: skip
+
+
+def apply_ehs_review() -> list[str]:
+	"""On a site loaded before the review: number the two placeholder courses (a rename keeps every
+	matrix row and training record), then set the reviewed courses' delivery, verification and
+	Appendix A role codes as decided, lowering R to C where the EHS Manager did. Training Roles
+	outside Appendix A (for example, Respirator Users) are left alone. Returns the courses changed."""
+	for old, new in EHS_RENAMES.items():
+		if frappe.db.exists("Training Requirement", old) and not frappe.db.exists(
+			"Training Requirement", new
+		):
+			frappe.rename_doc("Training Requirement", old, new, force=True, show_alert=False)
+			if frappe.db.get_value("Training Requirement", new, "document_number") == old:
+				frappe.db.set_value(
+					"Training Requirement", new, "document_number", new, update_modified=False
+				)
+	table = {c[0]: c for c in COURSES}
+	changed = []
+	for course_id in EHS_REVIEWED:
+		course = table[course_id]
+		name = find_requirement(course_id, course[1])
+		if not name:
+			continue
+		doc = frappe.get_doc("Training Requirement", name)
+		before = doc.as_dict()
+		doc.delivery_method = course[3]
+		doc.verification_method = course[4]
+		codes = dict(zip(ROLES, course[-1], strict=True))
+		kept = [r for r in doc.roles if r.training_role not in codes]
+		rows = {r.training_role: r for r in doc.roles}
+		doc.set("roles", kept)
+		for role, code in codes.items():
+			if code:
+				doc.append("roles", {"training_role": role, "requirement_code": code})
+		was = {(r.training_role, r.requirement_code) for r in rows.values()}
+		now = {(r.training_role, r.requirement_code) for r in doc.roles}
+		if was == now and all(
+			before.get(f) == doc.get(f) for f in ("delivery_method", "verification_method")
+		):
+			continue
+		doc.all_employees = 1 if all(c == R for c in codes.values()) else doc.all_employees
+		doc.flags.skip_resync = True
+		doc.save(ignore_permissions=True)
+		changed.append(name)
 	return changed
 
 
