@@ -143,6 +143,19 @@ class IntegrationTestEmployeeTrainingMatrix(IntegrationTestCase):
 		frappe.db.set_value("Employee", self.employee, {"designation": TECH, "reports_to": manager})
 		self.addCleanup(frappe.db.set_value, "Employee", self.employee, "reports_to", None)
 		matrix = self.matrix()
+		# The class shares one matrix: leave the conditional course unconfirmed for later tests.
+		row_name = next(r.name for r in matrix.items if r.training_requirement == "_T-70E")
+		self.addCleanup(
+			frappe.db.set_value,
+			"Employee Training Matrix Item",
+			row_name,
+			{
+				"applicability": None,
+				"applicability_decided_by": None,
+				"applicability_recorded_by": None,
+				"applicability_recorded_on": None,
+			},
+		)
 
 		# Direct edits are refused: they would not record who decided.
 		next(r for r in matrix.items if r.training_requirement == "_T-70E").applicability = st.APPLIES
