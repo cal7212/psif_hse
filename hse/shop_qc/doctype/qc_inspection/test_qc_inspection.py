@@ -2,6 +2,8 @@
 # For license information, please see license.txt
 """bench --site <test-site> run-tests --module hse.shop_qc.doctype.qc_inspection.test_qc_inspection"""
 
+from types import MappingProxyType
+
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
@@ -69,7 +71,8 @@ PMG_INSTRUMENTS = ["_T-G1", "_T-FM", "_T-TH", "_T-SL"]
 
 CRITERIA = ("crit_scrap", "crit_cannot_rework", "crit_customer_safety", "crit_supplier")
 # Rework NCR Criteria Evaluation answered: none applies.
-EVAL_NO = {f"rw_{c}": "No" for c in CRITERIA}
+# Read-only: frappe.db.set_value writes modified / modified_by into a dict it is given.
+EVAL_NO = MappingProxyType({f"rw_{c}": "No" for c in CRITERIA})
 
 
 class UnitTestQCInspection(UnitTestCase):
@@ -1786,7 +1789,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		self.make("_T Assembly")
 		bad = self.make("_T Test", reading=3200)
 		rw = bad.non_conformance
-		frappe.db.set_value("Nonconformance Report", rw, EVAL_NO)
+		frappe.db.set_value("Nonconformance Report", rw, dict(EVAL_NO))
 		again = self.make("_T Test", reading=3200, is_reinspection=1, reinspection_of=bad.name)
 		self.assertEqual(again.non_conformance, rw)
 		self.assertEqual(frappe.db.count("Nonconformance Report", {"qc_unit": WO, "status": "Open"}), 1)
