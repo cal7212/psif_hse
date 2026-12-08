@@ -74,14 +74,16 @@
    "fieldname": "is_required",
    "fieldtype": "Check",
    "in_list_view": 1,
-   "label": "Required for Release"
+   "label": "Required for Release",
+   "permlevel": 1
   },
   {
    "default": "1",
    "description": "Earlier required stages must be Accepted before this stage can be submitted.",
    "fieldname": "hold_point",
    "fieldtype": "Check",
-   "label": "Hold Point"
+   "label": "Hold Point",
+   "permlevel": 1
   },
   {
    "default": "0",
@@ -89,7 +91,8 @@
    "fieldname": "is_final_release",
    "fieldtype": "Check",
    "in_list_view": 1,
-   "label": "Final Release Stage"
+   "label": "Final Release Stage",
+   "permlevel": 1
   },
   {
    "description": "Loads one test row per tagged hose on the unit (crimp diameter, test pressure, hold time, leak check)",
@@ -120,21 +123,24 @@
    "fieldtype": "Check",
    "label": "All Parts Present",
    "default": "0",
-   "description": "Inspections at this stage cannot be completed while the unit has missing parts not yet marked Found (e.g. testing)."
+   "description": "Inspections at this stage cannot be completed while the unit has missing parts not yet marked Found (e.g. testing).",
+   "permlevel": 1
   },
   {
    "default": "0",
    "description": "The unit's build package must be released (and still match the unit's Drawing / Rev) before this stage can be completed (QM-400 8.5.1).",
    "fieldname": "requires_build_package",
    "fieldtype": "Check",
-   "label": "Requires Build Package Release"
+   "label": "Requires Build Package Release",
+   "permlevel": 1
   },
   {
    "default": "0",
    "description": "Welders must be listed and authorized before this stage can be completed. When the unit's Welding Standard requires a code, traceable material (heat/lot and MTR) is required too.",
    "fieldname": "weld_record",
    "fieldtype": "Check",
-   "label": "Weld Traceability Record"
+   "label": "Weld Traceability Record",
+   "permlevel": 1
   },
   {
    "depends_on": "weld_record",
@@ -157,7 +163,8 @@
    "fieldname": "required_skill",
    "fieldtype": "Link",
    "label": "Inspector Skill Required",
-   "options": "Skill Definition"
+   "options": "Skill Definition",
+   "permlevel": 1
   },
   {
    "default": "0",
@@ -176,7 +183,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-12-08 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Stage",
@@ -218,6 +225,44 @@
    "write": 1
   },
   {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Production Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Manufacturing User"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Quality Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Manufacturing Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Production Manager"
+  },
+  {
+   "permlevel": 1,
    "read": 1,
    "role": "Manufacturing User"
   }

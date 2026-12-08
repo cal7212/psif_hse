@@ -8,7 +8,7 @@
  "filters": [],
  "is_standard": "Yes",
  "letter_head": "",
- "modified": "2026-10-26 12:00:00.000000",
+ "modified": "2026-12-08 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit Build Status",
@@ -21,6 +21,7 @@
   {"role": "System Manager"},
   {"role": "Quality Manager"},
   {"role": "Manufacturing Manager"},
+  {"role": "Production Manager"},
   {"role": "Manufacturing User"}
  ]
 }

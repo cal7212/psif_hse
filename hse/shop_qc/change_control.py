@@ -21,12 +21,15 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, now_datetime
 
+from hse.shop_qc.roles import OPERATIONS_ROLES
+
 APPROVED = "Approved"
 PENDING = "Pending"
 CUSTOMER = "Customer"
 DESIGN = "Design"
 PRODUCTION = "Production"
-APPROVER_ROLES = ("Quality Manager", "Manufacturing Manager", "System Manager")
+# QM-165 4.13.3: the Quality Manager or the Production Manager approves change orders.
+APPROVER_ROLES = ("Quality Manager", *OPERATIONS_ROLES, "System Manager")
 
 IMPACT_FIELDS = (
 	"impact_function",

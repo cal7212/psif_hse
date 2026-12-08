@@ -17,15 +17,18 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, get_datetime, getdate, now_datetime
 
+from hse.shop_qc.roles import OPERATIONS_ROLES
+
 PM_SALES, OPERATIONS, ACCOUNTING = "Project Management / Sales", "Operations / Production", "Accounting"
 RELEASE_FUNCTIONS = (PM_SALES, OPERATIONS, ACCOUNTING)
 # Roles that may confirm for each function. System Manager is the administrator's way in.
 CONFIRM_ROLES = {
 	PM_SALES: ("Projects Manager", "Projects User", "Sales Manager", "Sales User", "System Manager"),
-	OPERATIONS: ("Manufacturing Manager", "System Manager"),
+	OPERATIONS: (*OPERATIONS_ROLES, "System Manager"),
 	ACCOUNTING: ("Accounts Manager", "Accounts User", "System Manager"),
 }
-BUILD_PACKAGE_ROLES = ("Manufacturing Manager", "Projects Manager", "System Manager")
+# QM-165 4.12.1: the Production Manager or the Project Manager releases the build package.
+BUILD_PACKAGE_ROLES = (*OPERATIONS_ROLES, "Projects Manager", "System Manager")
 CONFIRMATION_FIELDS = ("function", "confirmed_by", "confirmed_by_name", "confirmed_on", "note")
 MTR_DOCUMENT = "Material Test Reports"
 NO_WELDING, WORKMANSHIP = "No Welding", "PSIF Workmanship (no code)"
@@ -89,7 +92,7 @@ def stamp_build_package(doc) -> None:
 		return
 	if not system_save() and not set(frappe.get_roles()) & set(BUILD_PACKAGE_ROLES):
 		frappe.throw(
-			_("Only Operations (Manufacturing Manager) can release the build package."),
+			_("Only the Production Manager or the Project Manager can release the build package."),
 			title=_("Not Permitted"),
 		)
 	doc.build_package_drawing_rev = cstr(doc.build_package_drawing_rev).strip() or doc.drawing_rev

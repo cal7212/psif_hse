@@ -11,6 +11,8 @@ from frappe import _
 from frappe.model import no_value_fields, table_fields
 from frappe.utils import add_days, cint, cstr, getdate, nowdate
 
+from hse.shop_qc.roles import OPERATIONS_ROLES
+
 NCR_PRINT_FORMAT = "QM-104 Non-Conformance Report"
 # QM-400 5.3 / 8.7.2 d: the roles that decide a nonconformity's disposition and verify it.
 QUALITY_ROLES = ("Quality Manager", "System Manager")
@@ -19,6 +21,10 @@ DUE_DAYS = {"Critical": 7, "High": 14}
 DEFAULT_DUE_DAYS = 30
 # Fields only a Quality role may set (QM-400 8.7.2 d, 10.2.1 d).
 QUALITY_ONLY_FIELDS = ("auth_quality_manager", "quality_verification", "capa_quality_verification")
+# QM-165 2.2.3: the Production Manager (or the Operations Manager, for an NCR raised outside
+# production) co-authorizes the disposition in the Operations Manager box of the QM-104 form.
+OPERATIONS_AUTH_ROLES = (*OPERATIONS_ROLES, "System Manager")
+OPERATIONS_ONLY_FIELDS = ("auth_operations_manager",)
 # Fields that stay editable on a Resolved record: the CAPA and SCAR run on after the NCR closes,
 # and links written back by re-inspections.
 UNLOCKED_ON_RESOLVE = {
@@ -63,6 +69,7 @@ def validate(doc, method=None):
 
 	protect_resolved(doc)  # before anything below fills blanks on an old record
 	check_quality_only_fields(doc)
+	check_operations_only_fields(doc)
 	fill_from_origin(doc)
 	set_due_date(doc)
 	rework.validate(doc)
@@ -203,6 +210,26 @@ def check_quality_only_fields(doc) -> None:
 		if cstr(doc.get(field)) != cstr(old) and doc.get(field):
 			frappe.throw(
 				_("{0} can only be entered by a Quality Manager.").format(_(doc.meta.get_label(field))),
+				title=_("Not Permitted"),
+			)
+
+
+def has_operations_role(user: str | None = None) -> bool:
+	return bool(set(frappe.get_roles(user)) & set(OPERATIONS_AUTH_ROLES))
+
+
+def check_operations_only_fields(doc) -> None:
+	"""The Operations authorization of a disposition belongs to Production / Operations (QM-165 2.2.3)."""
+	if system_save() or has_operations_role():
+		return
+	before = None if doc.is_new() else doc.get_doc_before_save()
+	for field in OPERATIONS_ONLY_FIELDS:
+		old = before.get(field) if before else None
+		if cstr(doc.get(field)) != cstr(old) and doc.get(field):
+			frappe.throw(
+				_("{0} can only be entered by the Production Manager or Operations Manager.").format(
+					_(doc.meta.get_label(field))
+				),
 				title=_("Not Permitted"),
 			)
 

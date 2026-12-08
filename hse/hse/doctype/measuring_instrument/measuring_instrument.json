@@ -189,7 +189,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-12-08 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "Measuring Instrument",
@@ -221,7 +221,7 @@
    "write": 1
   },
   {
-   "create": 1,
+   "create": 0,
    "delete": 0,
    "email": 1,
    "export": 1,
@@ -230,7 +230,19 @@
    "report": 1,
    "role": "Manufacturing Manager",
    "share": 1,
-   "write": 1
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Production Manager",
+   "share": 1,
+   "write": 0
   },
   {
    "create": 0,

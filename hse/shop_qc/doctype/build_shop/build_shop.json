@@ -74,7 +74,8 @@
    "description": "New-build Power Units, Manifolds and Valve Stands need Project Management / Sales, Operations and Accounting release confirmations before Released (QM-400 8.6).",
    "fieldname": "cross_functional_release",
    "fieldtype": "Check",
-   "label": "Cross-Functional Release"
+   "label": "Cross-Functional Release",
+   "permlevel": 1
   },
   {
    "fieldname": "section_cert",
@@ -159,7 +160,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-12-08 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "Build Shop",
@@ -203,9 +204,48 @@
    "write": 1
   },
   {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
+   "role": "Production Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Manufacturing User"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Quality Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Manufacturing Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Production Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
    "role": "Manufacturing User"
   }
  ],
