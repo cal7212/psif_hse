@@ -9,6 +9,7 @@ from hse.shop_qc.api import upsert_qc_units
 from hse.shop_qc.doctype.qc_inspection.qc_inspection import (
 	FAIL,
 	PASS,
+	build_circuit_tests,
 	build_hose_tests,
 	build_items,
 	build_pmg_tests,
@@ -119,6 +120,15 @@ class UnitTestQCInspection(UnitTestCase):
 		self.assertEqual(evaluate_accumulator(frappe._dict(acc, precharge_actual=900)), FAIL)
 		self.assertIsNone(evaluate_accumulator(frappe._dict(acc, tolerance_psi=0)))
 
+	def test_accumulator_default_tolerance(self):
+		"""QM-165 A.4: with no Setting Tolerance on the unit, pre-charge is judged within 3% of design."""
+		unit = frappe.get_doc("QC Unit", WO)
+		unit.setting_tolerance_psi = 0
+		unit.append("accumulators", {"pmg_tag": "ACC", "description": "ACC-1", "precharge_psi": 1000})
+		unit.save()
+		_devices, accumulators = build_circuit_tests(WO)
+		self.assertEqual(accumulators[0]["tolerance_psi"], 30)
+
 	def test_pmg_evaluation(self):
 		row = frappe._dict(
 			relief_spec=3000,
@@ -162,6 +172,26 @@ class UnitTestQCInspection(UnitTestCase):
 		self.assertIsNone(evaluate_pmg(frappe._dict(row, tolerance_psi=0)))
 		self.assertEqual(parse_number("85 dBA at 1 m"), 85)
 		self.assertEqual(parse_number("quiet"), 0)
+
+	def test_pmg_amps_and_case_flow_against_design(self):
+		"""QM-165 A.4: amps against FLA x service factor and case flow against the pump maker's
+		limit, both from the unit's design data."""
+		row = frappe._dict(
+			relief_spec=3000,
+			tolerance_psi=90,
+			nameplate_verified="Yes",
+			rotation_verified="Yes",
+			relief_as_set=3000,
+			amps_max=57.5,
+			case_flow_max_gpm=2,
+		)
+		self.assertEqual(evaluate_pmg(row), "")  # amps and case flow not entered yet
+		row.update({"motor_amps": 55, "case_flow_gpm": 1.5})
+		self.assertEqual(evaluate_pmg(row), PASS)
+		self.assertEqual(evaluate_pmg(frappe._dict(row, motor_amps=58)), FAIL)
+		self.assertEqual(evaluate_pmg(frappe._dict(row, case_flow_gpm=2.5)), FAIL)
+		# over a design limit fails even where the settings have no tolerance
+		self.assertEqual(evaluate_pmg(frappe._dict(row, tolerance_psi=0, motor_amps=60)), FAIL)
 
 	def test_hose_evaluation(self):
 		row = frappe._dict(
@@ -1447,13 +1477,24 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		self.assertAlmostEqual(row["flow_min_gpm"], 35.74, places=2)
 		self.assertAlmostEqual(row["flow_max_gpm"], 41.38, places=2)
 		self.assertEqual((row["temp_rise_max_f"], row["sound_limit_db"]), (40, 80))
+		self.assertNotIn("amps_max", row)  # no Full Load Amps on the group
 		frappe.db.set_value("QC Unit", WO, "setting_tolerance_psi", 50)
 		self.assertEqual(build_pmg_tests(WO)[0]["tolerance_psi"], 50)
+		frappe.db.set_value("QC Unit", WO, "setting_tolerance_psi", 0)
+		group = frappe.get_doc("QC Unit", WO).pump_motor_groups[0]
+		frappe.db.set_value(
+			"QC Pump Motor Group",
+			group.name,
+			{"motor_fla": 50, "service_factor": 1.15, "case_flow_max_gpm": 2},
+		)
 		frappe.db.set_value("QC Unit", WO, "job_type", "Repair")
 		try:
 			repair = build_pmg_tests(WO)[0]
 			self.assertNotIn("flow_min_gpm", repair)
 			self.assertNotIn("sound_limit_db", repair)
+			# QM-165 A.4: a repair is judged against its design data too
+			self.assertEqual((repair["amps_max"], repair["case_flow_max_gpm"]), (57.5, 2))
+			self.assertEqual(repair["tolerance_psi"], 90)
 		finally:
 			frappe.db.set_value("QC Unit", WO, "job_type", "New Build")
 

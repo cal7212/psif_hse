@@ -438,6 +438,8 @@ frappe.ui.form.on("QC PMG Test", {
 	fluid_temp_begin_f: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
 	fluid_temp_end_f: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
 	sound_level_db: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
+	motor_amps: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
+	case_flow_gpm: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
 	motor_amps(frm, cdt, cdn) {
 		const r = locals[cdt][cdn];
 		if (flt(r.motor_fla) && flt(r.motor_amps) > flt(r.motor_fla)) {
@@ -469,7 +471,11 @@ function pmg_limit_failed(r) {
 				rise > flt(r.temp_rise_max_f)) ||
 			(flt(r.sound_level_db) &&
 				flt(r.sound_limit_db) &&
-				flt(r.sound_level_db) > flt(r.sound_limit_db))
+				flt(r.sound_level_db) > flt(r.sound_limit_db)) ||
+			(flt(r.motor_amps) && flt(r.amps_max) && flt(r.motor_amps) > flt(r.amps_max)) ||
+			(flt(r.case_flow_gpm) &&
+				flt(r.case_flow_max_gpm) &&
+				flt(r.case_flow_gpm) > flt(r.case_flow_max_gpm))
 	);
 }
 
@@ -495,7 +501,9 @@ function evaluate_pmg_row(cdt, cdn) {
 			r.nameplate_verified &&
 			r.rotation_verified &&
 			pairs.every(([s, a]) => !s || a) &&
-			(!needs_flow || flt(r.actual_flow_gpm));
+			(!needs_flow || flt(r.actual_flow_gpm)) &&
+			(!flt(r.amps_max) || flt(r.motor_amps)) &&
+			(!flt(r.case_flow_max_gpm) || flt(r.case_flow_gpm));
 		result = complete
 			? pairs.every(([s, a, t]) => !s || Math.abs(a - s) <= t)
 				? "Pass"

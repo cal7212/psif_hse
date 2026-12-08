@@ -89,7 +89,9 @@ UNIT_TEXT_LABELS = {
 # Pressure & Function Test limits applied to each pump/motor group on a new build. These were
 # checklist readings on the HPU test template; they now live on the PMG test row so the value
 # is entered once.
-PMG_SETTING_TOLERANCE_PCT = 3  # relief/compensator, when the unit has no Setting Tolerance
+PMG_SETTING_TOLERANCE_PCT = (
+	3  # relief, compensator and accumulator pre-charge, when the unit has no Setting Tolerance
+)
 PMG_FLOW_MINUS_PCT = 5
 PMG_FLOW_PLUS_PCT = 10
 PMG_TEMP_RISE_MAX_F = 40
@@ -169,12 +171,31 @@ def pmg_limit_failures(row) -> list[str]:
 	sound = flt(row.sound_level_db)
 	if sound and flt(row.sound_limit_db) and sound > flt(row.sound_limit_db):
 		failures.append(_("sound level over {0} dB").format(f"{flt(row.sound_limit_db):g}"))
+	# QM-165 A.4: amps and case flow against the unit's design data.
+	amps = flt(row.get("motor_amps"))
+	if amps and flt(row.get("amps_max")) and amps > flt(row.amps_max):
+		failures.append(_("motor amps over {0} A").format(f"{flt(row.amps_max):g}"))
+	case = flt(row.get("case_flow_gpm"))
+	if case and flt(row.get("case_flow_max_gpm")) and case > flt(row.case_flow_max_gpm):
+		failures.append(_("case flow over {0} GPM").format(f"{flt(row.case_flow_max_gpm):g}"))
 	return failures
+
+
+def pmg_readings_missing(row) -> list[str]:
+	"""Readings the row's design limits need before it can be judged (QM-165 A.4)."""
+	missing = []
+	if (flt(row.flow_min_gpm) or flt(row.flow_max_gpm)) and not flt(row.actual_flow_gpm):
+		missing.append("actual_flow_gpm")
+	if flt(row.get("amps_max")) and not flt(row.get("motor_amps")):
+		missing.append("motor_amps")
+	if flt(row.get("case_flow_max_gpm")) and not flt(row.get("case_flow_gpm")):
+		missing.append("case_flow_gpm")
+	return missing
 
 
 def evaluate_pmg(row) -> str | None:
 	"""Pass/Fail for one pump/motor group. A "No" answer, or a reading outside the row's flow,
-	temperature-rise or sound limit, always fails. Settings are judged against the design value
+	temperature-rise, sound, amps or case-flow limit, always fails. Settings are judged against the design value
 	only when the row has a setting tolerance; otherwise the inspector's result stands
 	(None = leave it). "" = not complete yet."""
 	if row.nameplate_verified == "No" or row.rotation_verified == "No":
@@ -193,7 +214,7 @@ def evaluate_pmg(row) -> str | None:
 		return ""
 	if any(spec and not actual for spec, actual, _tol in pairs):
 		return ""
-	if (flt(row.flow_min_gpm) or flt(row.flow_max_gpm)) and not flt(row.actual_flow_gpm):
+	if pmg_readings_missing(row):
 		return ""
 	ok = all(abs(actual - spec) <= t for spec, actual, t in pairs if spec)
 	return PASS if ok else FAIL
@@ -765,6 +786,12 @@ class QCInspection(Document):
 			flow_needed = flt(row.flow_min_gpm) or flt(row.flow_max_gpm) or self.job_type != "Repair"
 			if row.result != NA and flow_needed and not flt(row.actual_flow_gpm):
 				errors.append(_("{0}: enter the actual flow.").format(tag))
+			if row.result != NA:
+				for field in ("motor_amps", "case_flow_gpm"):
+					if field in pmg_readings_missing(row):
+						errors.append(
+							_("{0}: enter the {1}.").format(tag, _(row.meta.get_label(field)).lower())
+						)
 			if not row.result:
 				errors.append(_("{0}: select the result.").format(tag))
 			elif row.result == FAIL and not cstr(row.finding).strip():
@@ -1519,9 +1546,10 @@ def build_hose_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
 
 
 def build_pmg_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
-	"""One test row per pump/motor group on the unit, with its design settings. A new build also
-	gets the test-run limits (flow, temperature rise, sound) and, when the unit has no Setting
-	Tolerance, a default tolerance on the relief and compensator settings."""
+	"""One test row per pump/motor group on the unit, with its design settings and the limits that
+	come from the unit's design data (QM-165 A.4): amps (FLA x service factor), case flow, and a
+	default tolerance on the relief and compensator settings when the unit has no Setting
+	Tolerance. A new build also gets the test-run limits (flow, temperature rise, sound)."""
 	unit = frappe.get_doc("QC Unit", qc_unit)
 	if unit.product_type != "Power Unit":
 		return []
@@ -1541,14 +1569,19 @@ def build_pmg_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
 			"motor_fla": g.motor_fla,
 			"theoretical_flow_gpm": g.design_flow_gpm,
 		}
+		# QM-165 A.4: every unit, new build or repair, is judged against its own design data.
+		if flt(g.motor_fla):
+			row["amps_max"] = round(flt(g.motor_fla) * (flt(g.get("service_factor")) or 1), 1)
+		if flt(g.get("case_flow_max_gpm")):
+			row["case_flow_max_gpm"] = g.case_flow_max_gpm
+		if not flt(row["tolerance_psi"]) and flt(g.relief_setting_psi):
+			row["tolerance_psi"] = round(flt(g.relief_setting_psi) * PMG_SETTING_TOLERANCE_PCT / 100)
+			# 3% of the compensator's own setting, not of the relief setting.
+			if flt(g.compensator_setting_psi):
+				row["compensator_tolerance_psi"] = round(
+					flt(g.compensator_setting_psi) * PMG_SETTING_TOLERANCE_PCT / 100
+				)
 		if new_build:
-			if not flt(row["tolerance_psi"]) and flt(g.relief_setting_psi):
-				row["tolerance_psi"] = round(flt(g.relief_setting_psi) * PMG_SETTING_TOLERANCE_PCT / 100)
-				# 3% of the compensator's own setting, not of the relief setting.
-				if flt(g.compensator_setting_psi):
-					row["compensator_tolerance_psi"] = round(
-						flt(g.compensator_setting_psi) * PMG_SETTING_TOLERANCE_PCT / 100
-					)
 			# The group's own flow; a single-group unit falls back to the unit's design flow.
 			flow = flt(g.design_flow_gpm) or (flt(unit.flow_gpm) if single else 0)
 			if flow:
@@ -1741,7 +1774,9 @@ def build_circuit_tests(qc_unit: str) -> tuple[list[dict], list[dict]]:
 			"serial_no": a.serial_no,
 			"volume_gal": a.volume_gal,
 			"precharge_spec": a.precharge_psi,
-			"tolerance_psi": unit.setting_tolerance_psi,
+			# QM-165 A.4: judged against design; 3% of the pre-charge when the unit has no tolerance.
+			"tolerance_psi": flt(unit.setting_tolerance_psi)
+			or round(flt(a.precharge_psi) * PMG_SETTING_TOLERANCE_PCT / 100),
 		}
 		for a in unit.accumulators
 	]
