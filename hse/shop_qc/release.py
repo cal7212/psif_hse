@@ -14,7 +14,8 @@
 - 4.2.1 / 7.2 / 8.5.2 Welding, in two tiers set by the unit's Welding Standard:
   a code required by design or the customer brings full material and filler-metal
   traceability (Material Test Reports required) and code-qualified welders; PSIF workmanship
-  (no code) needs only welders holding the in-house welding authorization.
+  (no code) needs only welders holding the in-house welding authorization, per material group
+  and process where the shop defines them (hse.shop_qc.welding).
 """
 
 import frappe
@@ -412,7 +413,7 @@ def validate_weld_traceability(doc) -> None:
 		if row.employee not in names:
 			names[row.employee] = frappe.db.get_value("Employee", row.employee, "employee_name")
 		row.employee_name = names[row.employee]
-		row.skill_authorization, row.qualification_expires = welder_qualification(doc, row.employee)
+		row.skill_authorization, row.qualification_expires = welder_qualification(doc, row)
 	if not code_required(doc):
 		return
 	for row in doc.get("quality_documents") or []:
@@ -423,15 +424,24 @@ def validate_weld_traceability(doc) -> None:
 		if row.employee not in names:
 			names[row.employee] = frappe.db.get_value("Employee", row.employee, "employee_name")
 		row.employee_name = names[row.employee]
-		row.skill_authorization, row.qualification_expires = welder_qualification(doc, row.employee)
+		row.skill_authorization, row.qualification_expires = welder_qualification(doc, row)
 	for row in doc.get("material_traceability") or []:
 		row.heat_lot_no = cstr(row.heat_lot_no).strip().upper()
 
 
-def welder_qualification(doc, employee: str) -> tuple:
-	"""The welder's current authorization that fits the unit's welding tier."""
+def welder_qualification(doc, row) -> tuple:
+	"""The welder's current authorization that fits the unit's welding tier. Under PSIF workmanship,
+	the shop test for the row's material group and process when one is defined, not lapsed
+	(Welding Workmanship Standard Section 2)."""
+	from hse.shop_qc import welding
 	from hse.shop_qc.doctype.qc_inspection.qc_inspection import active_authorization
 
+	employee = row.employee
+	if not code_required(doc):
+		tagged, name = welding.authorization_for(employee, row.get("material_group"), row.get("process"))
+		if tagged:
+			expires = frappe.db.get_value("Skill Authorization", name, "expires_on") if name else None
+			return name, expires
 	for skill in welder_skills(doc):
 		name = active_authorization(employee, skill, getdate())
 		if name:

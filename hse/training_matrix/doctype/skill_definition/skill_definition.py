@@ -39,6 +39,9 @@ class SkillDefinition(Document):
 		proficiency: DF.Rating | None
 		roles: DF.Table[SkillDefinitionRole]
 		skill: DF.Link
+		welding_lapse_months: DF.Int
+		welding_material_group: DF.Literal["", "Carbon Steel", "Stainless Steel", "Aluminum"]
+		welding_process: DF.Literal["", "GMAW (MIG)", "GTAW (TIG)", "FCAW", "SMAW (Stick)"]
 	# end: auto-generated types
 
 	def validate(self):

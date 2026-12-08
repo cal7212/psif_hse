@@ -1092,6 +1092,7 @@ class QCInspection(Document):
 		the customer requires a welding code, 4.2.1 / 8.5.2 also make material and filler-metal
 		traceability and code qualification part of the job. PSIF workmanship (no code) needs
 		only the in-house authorization."""
+		from hse.shop_qc import welding
 		from hse.shop_qc.release import NO_WELDING, code_required, welder_skills
 
 		if not frappe.get_cached_value("QC Stage", self.stage, "weld_record"):
@@ -1122,8 +1123,20 @@ class QCInspection(Document):
 		welders = unit.get("welders") or []
 		if not welders:
 			errors.append(_("List the welders who worked on this unit."))
+		elif welding.inspector_is_welder(unit, self.inspected_by):
+			# Welding Workmanship Standard Section 2: the independent inspector did not make the welds.
+			errors.append(
+				_(
+					"{0} welded on this unit: another QC Inspector makes the independent weld inspection."
+				).format(self.inspector_name or self.inspected_by)
+			)
 		skills = welder_skills(unit)
 		for row in welders:
+			# Material group, process and filler on every row; under PSIF workmanship, the shop test
+			# for that material group and process, not lapsed (Welding Workmanship Standard Section 2).
+			errors += welding.row_errors(row, not coded, self.inspection_date)
+			if not coded and welding.qualifying_skills(row.material_group, row.process):
+				continue
 			if skills and not any(
 				active_authorization(row.employee, skill, self.inspection_date) for skill in skills
 			):

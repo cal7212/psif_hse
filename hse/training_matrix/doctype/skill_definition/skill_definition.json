@@ -11,6 +11,11 @@
   "authorization_valid_months",
   "authorizer_role",
   "authorizer_role_only",
+  "section_welding",
+  "welding_material_group",
+  "column_break_w",
+  "welding_process",
+  "welding_lapse_months",
   "section_requirements",
   "description",
   "prerequisites",
@@ -68,6 +73,39 @@
    "description": "Only users with the role above can authorize this skill. The employee's manager, HR Manager and System Manager cannot (e.g. CUI access)."
   },
   {
+   "collapsible": 1,
+   "description": "For a welder's shop qualification test: one skill per material group and process (Welding Workmanship Standard Section 2). Leave blank for other skills.",
+   "fieldname": "section_welding",
+   "fieldtype": "Section Break",
+   "label": "Welding Qualification"
+  },
+  {
+   "fieldname": "welding_material_group",
+   "fieldtype": "Select",
+   "label": "Welding Material Group",
+   "options": "\nCarbon Steel\nStainless Steel\nAluminum"
+  },
+  {
+   "fieldname": "column_break_w",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "welding_process",
+   "fieldtype": "Select",
+   "label": "Welding Process",
+   "options": "\nGMAW (MIG)\nGTAW (TIG)\nFCAW\nSMAW (Stick)",
+   "mandatory_depends_on": "welding_material_group"
+  },
+  {
+   "default": "6",
+   "depends_on": "welding_process",
+   "description": "The authorization stops counting after this many months with no accepted weld-stage inspection in this material group and process. 0 = no lapse.",
+   "fieldname": "welding_lapse_months",
+   "fieldtype": "Int",
+   "label": "Lapses After (months without welding)",
+   "non_negative": 1
+  },
+  {
    "fieldname": "section_requirements",
    "fieldtype": "Section Break",
    "label": "What It Takes"
@@ -105,7 +143,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-12 12:00:00.000000",
+ "modified": "2026-12-08 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Skill Definition",

@@ -2232,7 +2232,23 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				self.make("_T Assembly")  # no welders listed
 			self.drop_drafts()
 			unit.reload()
-			unit.append("welders", {"employee": self.employee})
+			unit.append(
+				"welders",
+				{"employee": self.employee, "material_group": "Carbon Steel", "process": "GMAW (MIG)"},
+			)
+			unit.save()
+			# Welding Workmanship Standard Section 2: the inspector did not make the welds.
+			with self.assertRaisesRegex(frappe.ValidationError, "independent weld inspection"):
+				self.make("_T Assembly")
+			self.drop_drafts()
+			unit.reload()
+			unit.welders[0].employee = self.welder()
+			unit.save()
+			with self.assertRaisesRegex(frappe.ValidationError, "filler metal"):
+				self.make("_T Assembly")  # material group, process and filler on every row
+			self.drop_drafts()
+			unit.reload()
+			unit.welders[0].filler_metal = "ER70S-6"
 			unit.save()
 			self.assertTrue(unit.welders[0].employee_name)
 			self.make("_T Assembly")  # workmanship: no heat numbers or MTRs needed
@@ -2264,6 +2280,26 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		finally:
 			for stage in ("_T Assembly", "_T Test"):
 				frappe.db.set_value("QC Stage", stage, "weld_record", 0)
+
+	def welder(self):
+		name = frappe.db.get_value("Employee", {"first_name": "_Test Welder"}, "name")
+		if name:
+			return name
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Employee",
+					"first_name": "_Test Welder",
+					"gender": ensure_gender(),
+					"date_of_birth": "1990-01-01",
+					"date_of_joining": "2020-01-01",
+					"company": self.company,
+					"status": "Active",
+				}
+			)
+			.insert()
+			.name
+		)
 
 	def drop_drafts(self):
 		for name in frappe.get_all("QC Inspection", {"qc_unit": WO, "docstatus": 0}, pluck="name"):

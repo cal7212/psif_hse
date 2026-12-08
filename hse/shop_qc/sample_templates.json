@@ -29,7 +29,7 @@
    },
    {
     "check_item": "Welds visually inspected",
-    "criteria": "Per drawing weld symbols; no cracks, porosity, undercut or incomplete fusion (the code's visual acceptance criteria when a code applies, otherwise the PSIF Welding Workmanship Standard)",
+    "criteria": "Independent inspection by a QC Inspector who did not make the welds, before any paint or close-up. Per drawing weld symbols and class; no cracks, porosity, undercut or incomplete fusion (the code's visual acceptance criteria when a code applies, otherwise the PSIF Welding Workmanship Standard)",
     "is_critical": 0,
     "numeric": 0,
     "record_text": 0,
@@ -37,7 +37,7 @@
    },
    {
     "check_item": "Reservoir weld leak test",
-    "criteria": "No leaks at reservoir seams and fittings under test (method per procedure)",
+    "criteria": "Before paint: air at no more than 3 psi (0.2 bar) with soap solution on every seam and fitting, or a fill test held at least 1 hour. No leaks (Welding Workmanship Standard, Section 1)",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -45,7 +45,7 @@
    },
    {
     "check_item": "Lifting points",
-    "criteria": "Lifting lugs/eyes per drawing, rated and marked; no damage",
+    "criteria": "Lifting lugs/eyes per drawing, rated and marked; Class A welds with MT or PT report attached, no linear indications; proof load test where the drawing calls for one (Welding Workmanship Standard, Section 8)",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -53,20 +53,11 @@
    },
    {
     "check_item": "Reservoir interior clean",
-    "criteria": "Free of weld spatter, scale, slag and debris before paint/seal",
-    "is_critical": 0,
+    "criteria": "Wetted welds have no slag, no spatter (loose or fused) and filled craters; interior cleaned and inspected before paint or close-up (Welding Workmanship Standard, Section 1)",
+    "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
     "requires_photo": 0
-   },
-   {
-    "check_item": "Paint dry film thickness (mils)",
-    "criteria": "Per paint spec",
-    "is_critical": 0,
-    "numeric": 1,
-    "record_text": 0,
-    "requires_photo": 0,
-    "min_value": 3
    },
    {
     "check_item": "Dimensions to drawing",
@@ -184,6 +175,14 @@
     "is_critical": 0,
     "numeric": 0,
     "record_text": 1,
+    "requires_photo": 0
+   },
+   {
+    "check_item": "Pipe welds and weld-on fittings",
+    "criteria": "Class A: socket-weld pipe backed off 1/16 in (1.5 mm) before welding; 100% independent visual inspection to the Welding Workmanship Standard (or the invoked code, e.g. ASME B31.1 / B31.3). Mark N/A if none",
+    "is_critical": 1,
+    "numeric": 0,
+    "record_text": 0,
     "requires_photo": 0
    },
    {
@@ -489,6 +488,15 @@
     "numeric": 0,
     "record_text": 0,
     "requires_photo": 0
+   },
+   {
+    "check_item": "Paint dry film thickness (mils)",
+    "criteria": "Per paint spec",
+    "is_critical": 0,
+    "numeric": 1,
+    "record_text": 0,
+    "requires_photo": 0,
+    "min_value": 3
    }
   ]
  },
@@ -1622,7 +1630,7 @@
    },
    {
     "check_item": "Welds visually inspected",
-    "criteria": "Per drawing weld symbols; no cracks, porosity, undercut or incomplete fusion. Mark N/A if no welding",
+    "criteria": "Independent inspection by a QC Inspector who did not make the welds, before any paint. Per drawing weld symbols and class; no cracks, porosity, undercut or incomplete fusion. Mark N/A if no welding",
     "is_critical": 0,
     "numeric": 0,
     "record_text": 0,
@@ -1647,7 +1655,7 @@
    },
    {
     "check_item": "Lifting points",
-    "criteria": "Lifting lugs/eyes per drawing, rated and marked; mark N/A if none",
+    "criteria": "Lifting lugs/eyes per drawing, rated and marked; Class A welds with MT or PT report attached, no linear indications. Mark N/A if none",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -1757,6 +1765,14 @@
     "is_critical": 0,
     "numeric": 0,
     "record_text": 1,
+    "requires_photo": 0
+   },
+   {
+    "check_item": "Pipe welds and weld-on fittings",
+    "criteria": "Class A: socket-weld pipe backed off 1/16 in (1.5 mm) before welding; 100% independent visual inspection to the Welding Workmanship Standard (or the invoked code, e.g. ASME B31.1 / B31.3). Mark N/A if none",
+    "is_critical": 1,
+    "numeric": 0,
+    "record_text": 0,
     "requires_photo": 0
    },
    {
@@ -2077,7 +2093,7 @@
    },
    {
     "check_item": "Welds visually inspected",
-    "criteria": "Per drawing weld symbols; no cracks, porosity, undercut or incomplete fusion. Mark N/A if no welding",
+    "criteria": "Independent inspection by a QC Inspector who did not make the welds, before any paint. Per drawing weld symbols and class; no cracks, porosity, undercut or incomplete fusion. Mark N/A if no welding",
     "is_critical": 0,
     "numeric": 0,
     "record_text": 0,
