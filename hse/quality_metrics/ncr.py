@@ -11,6 +11,7 @@ from frappe import _
 from frappe.model import no_value_fields, table_fields
 from frappe.utils import add_days, cint, cstr, getdate, nowdate
 
+from hse.quality_metrics import dispositions
 from hse.shop_qc.roles import OPERATIONS_ROLES
 
 NCR_PRINT_FORMAT = "QM-104 Non-Conformance Report"
@@ -40,7 +41,7 @@ UNLOCKED_ON_RESOLVE = {
 }
 UNLOCKED_PREFIXES = ("capa_", "scar_", "why_")
 OTHER = "Other"
-CUSTOMER_APPROVAL = ("Use As-Is", "Repair")
+CUSTOMER_APPROVAL = ("Use As-Is", "Repair")  # the QM-104 form; product NCRs follow QM-165 A.6
 DISPOSITIONS = (
 	"Rework to Specification",
 	"Use As-Is",
@@ -98,7 +99,7 @@ def validate_closure(doc) -> None:
 	missing = []
 	if not doc.get("disposition"):
 		missing.append(_("Disposition"))
-	if doc.get("disposition") in CUSTOMER_APPROVAL and not cstr(doc.get("auth_customer")).strip():
+	if dispositions.customer_approval_required(doc) and not cstr(doc.get("auth_customer")).strip():
 		missing.append(_("Customer (approval required for {0})").format(_(doc.disposition)))
 	if doc.get("quality_verification") != "Accept":
 		missing.append(_("Quality Verification: Accept"))
@@ -141,7 +142,9 @@ def product_closure_gaps(doc) -> list[str]:
 	missing = []
 	if not doc.get("auth_quality_manager"):
 		missing.append(_("Quality Manager authorization of the disposition"))
-	if doc.get("disposition") in CUSTOMER_APPROVAL and not doc.get("customer_concession"):
+	# QM-165 A.6: the other authorizations and records each disposition needs.
+	missing += [m for m in dispositions.disposition_gaps(doc) if m not in missing]
+	if dispositions.customer_approval_required(doc) and not doc.get("customer_concession"):
 		missing.append(_("Customer Concession attachment"))
 	if (doc.get("source") == "Customer" or doc.get("crit_customer_safety")) and not doc.get(
 		"customer_notified_on"
@@ -150,9 +153,21 @@ def product_closure_gaps(doc) -> list[str]:
 	if doc.get("source") == "Customer" and not doc.get("complaint_acknowledged_on"):
 		missing.append(_("Acknowledged On (customer complaint)"))
 	verifier = employee_user(doc.get("verified_by"))
-	if verifier and verifier == doc.get("initiator"):
-		missing.append(_("an inspector other than the initiator to verify the correction"))
+	if verifier and verifier == raised_by(doc):
+		missing.append(_("an inspector other than the person who raised it to verify the correction"))
 	return missing
+
+
+def raised_by(doc) -> str | None:
+	"""QM-165 4.6.9: who raised the nonconformance, for the verifier rule. For an NCR from a
+	failed QC inspection (including one escalated from its Rework) it is the inspector who
+	submitted that inspection, not the Quality Manager who escalated it. Otherwise the initiator."""
+	if doc.get("qc_inspection"):
+		inspector = frappe.db.get_value("QC Inspection", doc.qc_inspection, "inspected_by")
+		user = employee_user(inspector)
+		if user:
+			return user
+	return doc.get("initiator")
 
 
 def set_due_date(doc) -> None:

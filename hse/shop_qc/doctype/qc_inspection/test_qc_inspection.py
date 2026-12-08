@@ -694,6 +694,84 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			escalate_to_ncr(rw_name, ["crit_supplier"])  # only an open Rework
 
+	def ncr_from_failed_test(self):
+		from hse.quality_metrics.rework import escalate_to_ncr
+
+		self.make("_T Assembly")
+		bad = self.make("_T Test", reading=3200)
+		return bad, escalate_to_ncr(bad.non_conformance, ["crit_cannot_rework"], "Relief set high")
+
+	def test_use_as_is_reinspection_accepts_against_concession(self):
+		"""QM-165 4.6.8: once the Use As-Is disposition is authorized and the customer concession
+		is attached, the same failed line is accepted on the re-inspection; other failures are not."""
+		bad, ncr = self.ncr_from_failed_test()
+		rejected = self.make("_T Test", reading=3200, is_reinspection=1, reinspection_of=bad.name)
+		self.assertEqual(rejected.status, "Rejected")  # no concession yet
+		frappe.db.set_value(
+			"Nonconformance Report",
+			ncr,
+			{
+				"disposition": "Use As-Is",
+				"auth_quality_manager": self.employee,
+				"auth_customer": "J. Buyer",
+				"customer_concession": "/files/_t_concession.pdf",
+			},
+		)
+		other = self.make(
+			"_T Test", reading=3200, results={"Visual": FAIL}, is_reinspection=1, reinspection_of=bad.name
+		)
+		self.assertEqual(other.status, "Rejected")  # a new failure is not covered by the concession
+		re = self.make("_T Test", reading=3200, is_reinspection=1, reinspection_of=bad.name)
+		self.assertEqual(re.status, "Accepted")
+		self.assertIn(ncr, re.accepted_under_concession)
+
+	def test_ncr_verifier_and_closure_by_disposition(self):
+		"""QM-165 4.6.9: the verifier must differ from the inspector who raised it, not from the QM who
+		escalated it. A.6: Other closes without a re-inspection."""
+		from hse.testing_fixtures import ensure_employee
+
+		inspector_user = "_t_qc_inspector@example.com"
+		if not frappe.db.exists("User", inspector_user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": inspector_user,
+					"first_name": "_T QC Inspector",
+					"send_welcome_email": 0,
+				}
+			).insert(ignore_permissions=True)
+		old_user = frappe.db.get_value("Employee", self.employee, "user_id")
+		frappe.db.set_value("Employee", self.employee, "user_id", inspector_user)
+		self.addCleanup(frappe.db.set_value, "Employee", self.employee, "user_id", old_user)
+		qm = ensure_employee("_T Quality Manager", self.company)
+		old_qm_user = frappe.db.get_value("Employee", qm, "user_id")
+		frappe.db.set_value("Employee", qm, "user_id", frappe.session.user)
+		self.addCleanup(frappe.db.set_value, "Employee", qm, "user_id", old_qm_user)
+
+		_bad, ncr = self.ncr_from_failed_test()  # inspected by the inspector, escalated by the QM
+		nc = frappe.get_doc("Nonconformance Report", ncr)
+		self.assertEqual(nc.initiator, frappe.session.user)
+		values = {
+			"status": "Resolved",
+			"corrective_action": "Customer accepted the relief setting in writing",
+			"disposition": "Other",
+			"disposition_other": "Ship with relief at 3200 psi per customer",
+			"auth_quality_manager": qm,
+			"auth_customer": "J. Buyer",
+			"customer_concession": "/files/_t_concession.pdf",
+			"quality_verification": "Accept",
+			"verified_by": self.employee,  # the inspector who raised it
+			"verification_date": frappe.utils.nowdate(),
+			"customer_notified_on": frappe.utils.nowdate(),
+		}
+		nc.update(values)
+		with self.assertRaisesRegex(frappe.ValidationError, "other than the person who raised it"):
+			nc.save()
+		nc.reload()
+		nc.update({**values, "verified_by": qm})  # the QM who escalated it may verify
+		nc.save()  # and Other needs no QC re-inspection
+		self.assertEqual(nc.status, "Resolved")
+
 	def test_rework_no_unique(self):
 		proc = PROC
 		names = []
@@ -889,6 +967,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				"disposition": "Rework to Specification",
 				"quality_verification": "Accept",
 				"auth_quality_manager": self.employee,
+				"auth_operations_manager": self.employee,
 				"verified_by": self.employee,
 				"verification_date": frappe.utils.nowdate(),
 				**EVAL_NO,

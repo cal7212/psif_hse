@@ -191,6 +191,7 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 						"disposition": "Rework to Specification",
 						"quality_verification": "Accept",
 						"auth_quality_manager": self.employee,
+						"auth_operations_manager": self.employee,  # QM-165 A.6
 					}
 				)
 			nc.save()
@@ -238,11 +239,67 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"auth_quality_manager": self.employee,
 			}
 		)
+		# QM-165 A.6: Other needs customer approval unless the Quality Manager records why not.
+		self.assertRaisesRegex(frappe.ValidationError, "Customer", nc.save)
+		nc.reload()
+		nc.update(
+			{
+				"status": "Resolved",
+				"disposition": "Other",
+				"disposition_other": "Return to customer",
+				"customer_approval_waived_reason": "Customer's own part, returned unchanged at their request",
+				"quality_verification": "Accept",
+				"auth_quality_manager": self.employee,
+			}
+		)
 		nc.save()
 		self.assertEqual(nc.status, "Resolved")
 		self.assertTrue(nc.ncr_due_date)
 		nc.lot_qty, nc.reject_qty = 2, 3
 		self.assertRaises(frappe.ValidationError, nc.save)
+
+	def test_disposition_table(self):
+		"""QM-165 A.6: who authorizes each disposition and what else it needs before it closes."""
+		from hse.quality_metrics import dispositions
+
+		nc = self.make_nc(severity="Low")
+		base = {"status": "Resolved", "quality_verification": "Accept", "auth_quality_manager": self.employee}
+		cases = (
+			("Rework to Specification", {}, "Operations Manager"),
+			("Return to Supplier", {"auth_operations_manager": self.employee}, "Purchasing"),
+			("Return to Supplier", {"auth_purchasing": self.employee}, "Vendor RA Number"),
+			("Scrap and Remake", {"auth_operations_manager": self.employee}, "Scrap Record"),
+			(
+				"Use As-Is",
+				{"auth_operations_manager": self.employee, "auth_customer": "J. Buyer"},
+				"Project Manager",
+			),
+		)
+		for disposition, extra, expected in cases:
+			nc.reload()
+			nc.update({**base, "disposition": disposition, **extra})
+			with self.assertRaisesRegex(frappe.ValidationError, expected, msg=disposition):
+				nc.save()
+		nc.reload()
+		nc.update(
+			{
+				**base,
+				"disposition": "Return to Supplier",
+				"auth_purchasing": self.employee,
+				"vendor_ra_number": "MAT005-1234",
+			}
+		)
+		nc.save()
+		self.assertEqual(nc.status, "Resolved")
+		# Scrap and Remake needs the customer only when it affects them.
+		doc = frappe._dict(record_type="NCR", disposition="Scrap and Remake", crit_customer_safety=0)
+		self.assertFalse(dispositions.customer_approval_required(doc))
+		doc.crit_customer_safety = 1
+		self.assertTrue(dispositions.customer_approval_required(doc))
+		# Asset and housekeeping findings keep the QM-104 form rule.
+		self.assertFalse(
+			dispositions.customer_approval_required(frappe._dict(disposition="Other", asset_inspection="X"))
+		)
 
 	def test_capa_numbering_due_dates_and_closure(self):
 		from frappe.utils import add_days, getdate
@@ -424,6 +481,7 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"disposition": "Rework to Specification",
 				"quality_verification": "Accept",
 				"auth_quality_manager": self.employee,
+				"auth_operations_manager": self.employee,
 			}
 		)
 		self.assertRaises(frappe.ValidationError, nc.save)
@@ -436,6 +494,8 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"auth_customer": "J. Buyer",
 				"quality_verification": "Accept",
 				"auth_quality_manager": self.employee,
+				"auth_operations_manager": self.employee,
+				"auth_project_manager": self.employee,
 				"complaint_received_on": "2026-11-02 09:00:00",
 				"complaint_acknowledged_on": "2026-11-03 10:00:00",
 				"customer_notified_on": "2026-11-03",
@@ -450,6 +510,7 @@ class IntegrationTestQualityMetrics(IntegrationTestCase):
 				"disposition": "Rework to Specification",
 				"quality_verification": "Accept",
 				"auth_quality_manager": self.employee,
+				"auth_operations_manager": self.employee,
 				"complaint_received_on": "2026-11-02 09:00:00",
 				"complaint_acknowledged_on": "2026-11-03 10:00:00",
 				"customer_notified_on": "2026-11-03",

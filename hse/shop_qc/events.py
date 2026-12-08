@@ -9,17 +9,22 @@ from hse.shop_qc.utils import update_unit_status
 
 def validate(doc, method=None):
 	"""Closure gate: a QC-inspection Nonconformance Report cannot be resolved until the
-	fix is documented, verified, and an Accepted re-inspection exists."""
+	fix is documented, verified, and an Accepted re-inspection exists where its disposition
+	closes on one (QM-165 A.6: not for Other, nor Scrap and Remake with a replacement unit)."""
 	if not doc.get("qc_inspection") or doc.status != "Resolved":
 		return
 
+	from hse.quality_metrics.dispositions import reinspection_required
+
 	rework = doc.get("record_type") == "Rework"
+	reinspect = reinspection_required(doc)  # QM-165 A.6: by disposition
 	required = {
 		"corrective_action": _("Rework Performed") if rework else _("Correction"),
 		"verified_by": _("Inspected By"),
 		"verification_date": _("Inspected Date"),
-		"qc_reinspection": _("QC Re-inspection"),
 	}
+	if reinspect:
+		required["qc_reinspection"] = _("QC Re-inspection")
 	missing = [label for field, label in required.items() if not doc.get(field)]
 	if missing:
 		frappe.throw(
@@ -29,6 +34,8 @@ def validate(doc, method=None):
 			title=_("Resolution Blocked"),
 		)
 
+	if not reinspect:
+		return
 	status, docstatus = frappe.db.get_value(
 		"QC Inspection", doc.qc_reinspection, ["status", "docstatus"]
 	) or (None, None)

@@ -673,7 +673,7 @@ class QCInspection(Document):
 		missing_parts.check_all_parts_present(self)
 		sub_assemblies.check_sub_assemblies(self)
 		self.check_not_already_accepted()
-		self.status = "Rejected" if self.get_failed_rows() else "Accepted"
+		self.status = "Rejected" if self.failures_not_conceded() else "Accepted"
 		if self.status == "Accepted" and self.is_final_release():
 			self.check_release_allowed()
 			self.check_customer_property()
@@ -1208,6 +1208,29 @@ class QCInspection(Document):
 	def is_final_release(self) -> bool:
 		return bool(frappe.get_cached_value("QC Stage", self.stage, "is_final_release"))
 
+	def failures_not_conceded(self):
+		"""QM-165 4.6.8: on a re-inspection for a Use As-Is NCR whose disposition is authorized and
+		whose customer concession is attached, lines that failed on the original inspection are
+		accepted against the concession. Any other failure still rejects the inspection."""
+		from hse.quality_metrics.dispositions import concession_accepts
+
+		failed = self.get_failed_rows()
+		self.accepted_under_concession = None
+		if not failed or not (self.is_reinspection and self.reinspection_of):
+			return failed
+		ncr = frappe.db.get_value("QC Inspection", self.reinspection_of, "non_conformance")
+		if not concession_accepts(ncr):
+			return failed
+		original = {
+			failed_row_key(r) for r in frappe.get_doc("QC Inspection", self.reinspection_of).get_failed_rows()
+		}
+		conceded = [r for r in failed if failed_row_key(r) in original]
+		if conceded:
+			self.accepted_under_concession = _(
+				"Accepted against the Use As-Is concession on {0} (QM-165 4.6.8): {1}"
+			).format(ncr, "; ".join(failed_row_label(r) for r in conceded))
+		return [r for r in failed if failed_row_key(r) not in original]
+
 	def get_failed_rows(self):
 		return (
 			[r for r in self.items if r.result == FAIL]
@@ -1391,6 +1414,19 @@ class QCInspection(Document):
 				indicator="green",
 				alert=True,
 			)
+
+
+def failed_row_label(row) -> str:
+	return " ".join(
+		cstr(v)
+		for v in (row.get("pmg_tag"), row.get("hose_tag"), row.get("check_item"), row.get("description"))
+		if v
+	)
+
+
+def failed_row_key(row) -> tuple:
+	"""The same test line on the original inspection and its re-inspection."""
+	return (row.doctype, failed_row_label(row).strip().lower())
 
 
 def can_cancel_rejected(user: str | None = None) -> bool:

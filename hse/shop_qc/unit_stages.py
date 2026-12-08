@@ -95,7 +95,8 @@ def check_stage_removals(doc) -> None:
 					title=_("Stage Removal"),
 				)
 
-	if not removed or system_save() or frappe.flags.skip_required_qc:
+	# skip_required_qc only stops new units filling their Required QC rows; it is not a bypass.
+	if not removed or system_save():
 		return
 	if not set(frappe.get_roles()) & set(QUALITY_ROLES):
 		frappe.throw(

@@ -54,11 +54,16 @@
   "ncr_disposition_section",
   "disposition",
   "disposition_other",
+  "customer_approval_waived_reason",
+  "scrap_reference",
+  "replacement_qc_unit",
+  "vendor_ra_number",
   "capa_scar_reference",
   "ncr_authorization_column",
   "auth_project_manager",
   "auth_operations_manager",
   "auth_quality_manager",
+  "auth_purchasing",
   "auth_customer",
   "customer_concession",
   "customer_contact_section",
@@ -546,7 +551,7 @@
    "label": "Disposition"
   },
   {
-   "description": "Use As-Is and Repair require customer approval.",
+   "description": "QM-165 A.6 sets who authorizes each disposition, when the customer approves it, and how it closes.",
    "fieldname": "disposition",
    "fieldtype": "Select",
    "in_standard_filter": 1,
@@ -559,6 +564,35 @@
    "fieldtype": "Data",
    "label": "Other Disposition",
    "mandatory_depends_on": "eval:doc.disposition=='Other'"
+  },
+  {
+   "depends_on": "eval:doc.disposition=='Other'",
+   "description": "Leave blank if the customer approves (Customer and Customer Concession). Otherwise say why customer approval is not needed (QM-165 A.6).",
+   "fieldname": "customer_approval_waived_reason",
+   "fieldtype": "Small Text",
+   "label": "Why Customer Approval Is Not Needed"
+  },
+  {
+   "depends_on": "eval:doc.disposition=='Scrap and Remake'",
+   "description": "Scrap ticket or TrulinX adjustment that records the scrapped item (QM-165 A.6).",
+   "fieldname": "scrap_reference",
+   "fieldtype": "Data",
+   "label": "Scrap Record"
+  },
+  {
+   "depends_on": "eval:doc.disposition=='Scrap and Remake'",
+   "description": "When the whole unit is replaced: the replacement's QC Unit, inspected from its first stage. The NCR then closes without a re-inspection of this unit.",
+   "fieldname": "replacement_qc_unit",
+   "fieldtype": "Link",
+   "label": "Replacement QC Unit",
+   "options": "QC Unit"
+  },
+  {
+   "depends_on": "eval:doc.disposition=='Return to Supplier'",
+   "description": "Vendor RA under MAT005 (QM-403).",
+   "fieldname": "vendor_ra_number",
+   "fieldtype": "Data",
+   "label": "Vendor RA Number"
   },
   {
    "description": "If CAPA or SCAR applies, record the document number.",
@@ -592,6 +626,15 @@
    "options": "Employee",
    "ignore_user_permissions": 1,
    "description": "Required to resolve a product NCR (QM-400 8.7.2 d)."
+  },
+  {
+   "depends_on": "eval:doc.disposition=='Return to Supplier'",
+   "description": "Required for Return to Supplier (QM-165 A.6).",
+   "fieldname": "auth_purchasing",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Purchasing",
+   "options": "Employee"
   },
   {
    "description": "Customer approver name or approval reference.",
@@ -1752,7 +1795,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 20:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Quality Metrics",
  "name": "Nonconformance Report",

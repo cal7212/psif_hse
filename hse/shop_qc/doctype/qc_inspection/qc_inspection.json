@@ -59,6 +59,7 @@
   "test_report",
   "remarks",
   "cancel_reason",
+  "accepted_under_concession",
   "column_break_s",
   "signature",
   "amended_from"
@@ -440,6 +441,15 @@
    "read_only": 1
   },
   {
+   "depends_on": "accepted_under_concession",
+   "description": "Failed lines accepted against an approved Use As-Is concession (QM-165 4.6.8).",
+   "fieldname": "accepted_under_concession",
+   "fieldtype": "Small Text",
+   "label": "Accepted Under Concession",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_s",
    "fieldtype": "Column Break"
   },
@@ -460,7 +470,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 10:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Inspection",
