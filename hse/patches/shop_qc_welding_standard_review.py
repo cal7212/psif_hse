@@ -3,8 +3,8 @@
 """Welding Workmanship Standard, C. Vickers review: the sample Frame & Weld, Coating and Hydraulic
 Plumbing checklists.
 
-Frame & Weld: independent inspection before paint, the reservoir leak test method, lifting points
-with MT / PT, wetted welds clean (critical); the paint DFT check moves to Coating so the weld
+Frame & Weld: independent inspection before paint, dye penetrant on fittings welded below the oil
+line and on lifting points, wetted welds clean (critical); the paint DFT check moves to Coating so the weld
 inspection is completed before paint. Hydraulic Plumbing: pipe welds and weld-on fittings (Class A).
 
 Only sample templates no inspection uses and only Administrator has touched are updated. Templates

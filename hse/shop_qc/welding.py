@@ -2,16 +2,16 @@
 # For license information, please see license.txt
 """PSIF Welding Workmanship Standard rules on the weld record (C. Vickers review, patch 0017).
 
-- Section 2 / 8 records: each welder row on the QC Unit records the material group, process and
+- 6.1 records: each welder row on the QC Unit records the material group, process and
   filler metal welded.
-- Section 2 qualification: one shop test per material group and process. A Skill Definition tagged
+- 4.3 qualification: one shop test per material group and process. A Skill Definition tagged
   with a Welding Material Group and Welding Process is that qualification. Under PSIF Workmanship,
   a welder needs an active authorization for a tagged skill that matches the row, when the shop has
   tagged one; otherwise the stage's workmanship welder skill still applies.
-- Section 2 lapse: the authorization stops counting once the welder has no accepted weld-stage
+- 4.3 lapse: the authorization stops counting once the welder has no accepted weld-stage
   inspection in that material group and process for the skill's lapse period (6 months by default),
   unless it was granted inside the period.
-- Section 2 / 8 independent inspection: the inspector at a weld stage is not one of the unit's welders.
+- 2.3 / 4.9 independent inspection: the inspector at a weld stage is not one of the unit's welders.
 
 Code work (Required by Design / by Customer) keeps the code welder skill on the stage: the code's
 own qualification replaces the shop test.
@@ -123,7 +123,7 @@ def row_errors(row, workmanship: bool, on_date) -> list[str]:
 	if tagged and not name:
 		return [
 			_(
-				"{0} has no active {1} {2} welding qualification, or it lapsed with no weld in that material and process within its lapse period (Welding Workmanship Standard, Section 2)."
+				"{0} has no active {1} {2} welding qualification, or it lapsed with no weld in that material and process within its lapse period (Welding Workmanship Standard 4.3)."
 			).format(who, qualification_group(row.material_group), row.welding_process)
 		]
 	return []

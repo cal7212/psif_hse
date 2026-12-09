@@ -32,9 +32,11 @@ class UnitTestWeldingStandard(UnitTestCase):
 		# Section 8 hold: the weld inspection is completed before paint, so DFT is a Coating check.
 		self.assertFalse([k for k in fw if k.startswith("Paint dry film")])
 		self.assertTrue([k for k in coating if k.startswith("Paint dry film")])
-		self.assertIn("3 psi", fw["Reservoir weld leak test"]["criteria"])
+		# PSIF does not build reservoirs: fittings welded below the oil line get PT (4.2, 4.10).
+		self.assertIn("dye penetrant", fw["Fittings welded below the oil line"]["criteria"])
+		self.assertNotIn("Reservoir weld leak test", fw)
 		self.assertEqual(fw["Reservoir interior clean"]["is_critical"], 1)
-		self.assertIn("MT or PT", fw["Lifting points"]["criteria"])
+		self.assertIn("dye penetrant (PT)", fw["Lifting points"]["criteria"])
 		self.assertIn("did not make the welds", fw["Welds visually inspected"]["criteria"])
 		for name in ("HPU - Hydraulic Plumbing", "Manifold - Hydraulic Plumbing"):
 			self.assertEqual(t[name]["Pipe welds and weld-on fittings"]["is_critical"], 1, name)
@@ -55,6 +57,23 @@ class UnitTestWeldingStandard(UnitTestCase):
 			welding.row_groups(welding.STAINLESS), (welding.STAINLESS, welding.CARBON_TO_STAINLESS)
 		)
 		self.assertEqual(welding.row_groups(welding.CARBON), (welding.CARBON,))
+
+
+def authorize(employee: str, skill: str, on_date):
+	"""A submitted Skill Authorization, inserted directly: submitting one checks the skill's courses,
+	which are not part of these tests."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Skill Authorization",
+			"employee": employee,
+			"skill": skill,
+			"authorization_date": on_date,
+			"docstatus": 1,
+		}
+	)
+	doc.set_new_name()
+	doc.db_insert()
+	return doc
 
 
 class IntegrationTestWeldingLapse(IntegrationTestCase):
@@ -87,15 +106,7 @@ class IntegrationTestWeldingLapse(IntegrationTestCase):
 			)
 			definition.name = skill
 			definition.db_insert()
-		old = frappe.get_doc(
-			{
-				"doctype": "Skill Authorization",
-				"employee": emp.name,
-				"skill": skill,
-				"authorization_date": add_months(getdate(), -12),
-			}
-		).insert()
-		old.submit()
+		old = authorize(emp.name, skill, add_months(getdate(), -12))
 		# Granted a year ago, no weld record since: lapsed, so no qualification counts.
 		self.assertTrue(welding.lapsed(old.name, emp.name, welding.STAINLESS, "GTAW (TIG)", 6))
 		self.assertEqual(welding.authorization_for(emp.name, welding.STAINLESS, "GTAW (TIG)"), (True, None))
@@ -109,15 +120,7 @@ class IntegrationTestWeldingLapse(IntegrationTestCase):
 		# No shop test defined for aluminum TIG: the stage's welder skill still decides.
 		self.assertEqual(welding.authorization_for(emp.name, welding.ALUMINUM, "GTAW (TIG)"), (False, None))
 		# A re-test inside the period counts.
-		new = frappe.get_doc(
-			{
-				"doctype": "Skill Authorization",
-				"employee": emp.name,
-				"skill": skill,
-				"authorization_date": getdate(),
-			}
-		).insert()
-		new.submit()
+		new = authorize(emp.name, skill, getdate())
 		self.assertEqual(
 			welding.authorization_for(emp.name, welding.STAINLESS, "GTAW (TIG)"), (True, new.name)
 		)

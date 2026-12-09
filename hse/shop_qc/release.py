@@ -432,7 +432,7 @@ def validate_weld_traceability(doc) -> None:
 def welder_qualification(doc, row) -> tuple:
 	"""The welder's current authorization that fits the unit's welding tier. Under PSIF workmanship,
 	the shop test for the row's material group and process when one is defined, not lapsed
-	(Welding Workmanship Standard Section 2)."""
+	(Welding Workmanship Standard 4.3)."""
 	from hse.shop_qc import welding
 	from hse.shop_qc.doctype.qc_inspection.qc_inspection import active_authorization
 

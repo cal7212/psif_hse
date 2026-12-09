@@ -74,7 +74,7 @@
   },
   {
    "collapsible": 1,
-   "description": "For a welder's shop qualification test: one skill per material group and process (Welding Workmanship Standard Section 2). Leave blank for other skills.",
+   "description": "For a welder's shop qualification test: one skill per material group and process (Welding Workmanship Standard 4.3). Leave blank for other skills.",
    "fieldname": "section_welding",
    "fieldtype": "Section Break",
    "label": "Welding Qualification"
@@ -143,7 +143,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 22:30:00.000000",
+ "modified": "2026-12-09 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Skill Definition",

@@ -721,11 +721,11 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			escalate_to_ncr(rw_name, ["crit_supplier"])  # only an open Rework
 
-	def ncr_from_failed_test(self):
+	def ncr_from_failed_test(self, **kw):
 		from hse.quality_metrics.rework import escalate_to_ncr
 
-		self.make("_T Assembly")
-		bad = self.make("_T Test", reading=3200)
+		self.make("_T Assembly", **kw)
+		bad = self.make("_T Test", reading=3200, **kw)
 		return bad, escalate_to_ncr(bad.non_conformance, ["crit_cannot_rework"], "Relief set high")
 
 	def test_use_as_is_reinspection_accepts_against_concession(self):
@@ -775,7 +775,9 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		frappe.db.set_value("Employee", qm, "user_id", frappe.session.user)
 		self.addCleanup(frappe.db.set_value, "Employee", qm, "user_id", old_qm_user)
 
-		_bad, ncr = self.ncr_from_failed_test()  # inspected by the inspector, escalated by the QM
+		# Inspected by the inspector, escalated by the QM. The session user now holds the QM's Employee
+		# record, so it enters the inspector's results with a reason (QM-165 4.2.11).
+		_bad, ncr = self.ncr_from_failed_test(entered_for_reason="Entered for the inspector")
 		nc = frappe.get_doc("Nonconformance Report", ncr)
 		self.assertEqual(nc.initiator, frappe.session.user)
 		values = {
@@ -2241,7 +2243,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				},
 			)
 			unit.save()
-			# Welding Workmanship Standard Section 2: the inspector did not make the welds.
+			# Welding Workmanship Standard 4.9: the inspector did not make the welds.
 			with self.assertRaisesRegex(frappe.ValidationError, "independent weld inspection"):
 				self.make("_T Assembly")
 			self.drop_drafts()

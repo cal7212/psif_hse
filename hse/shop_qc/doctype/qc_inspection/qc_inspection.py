@@ -1124,7 +1124,7 @@ class QCInspection(Document):
 		if not welders:
 			errors.append(_("List the welders who worked on this unit."))
 		elif welding.inspector_is_welder(unit, self.inspected_by):
-			# Welding Workmanship Standard Section 2: the independent inspector did not make the welds.
+			# Welding Workmanship Standard 4.9: the independent inspector did not make the welds.
 			errors.append(
 				_(
 					"{0} welded on this unit: another QC Inspector makes the independent weld inspection."
@@ -1133,7 +1133,7 @@ class QCInspection(Document):
 		skills = welder_skills(unit)
 		for row in welders:
 			# Material group, process and filler on every row; under PSIF workmanship, the shop test
-			# for that material group and process, not lapsed (Welding Workmanship Standard Section 2).
+			# for that material group and process, not lapsed (Welding Workmanship Standard 4.3).
 			errors += welding.row_errors(row, not coded, self.inspection_date)
 			if not coded and welding.qualifying_skills(row.material_group, row.welding_process):
 				continue

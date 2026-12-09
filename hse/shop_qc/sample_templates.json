@@ -36,8 +36,8 @@
     "requires_photo": 0
    },
    {
-    "check_item": "Reservoir weld leak test",
-    "criteria": "Before paint: air at no more than 3 psi (0.2 bar) with soap solution on every seam and fitting, or a fill test held at least 1 hour. No leaks (Welding Workmanship Standard, Section 1)",
+    "check_item": "Fittings welded below the oil line",
+    "criteria": "Fittings welded to a reservoir or tank below the oil line: continuous seal welds, no visible porosity; dye penetrant (PT) after visual acceptance, no indications (Welding Workmanship Standard 4.2, 4.10). Mark N/A if none",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -45,7 +45,7 @@
    },
    {
     "check_item": "Lifting points",
-    "criteria": "Lifting lugs/eyes per drawing, rated and marked; Class A welds with MT or PT report attached, no linear indications; proof load test where the drawing calls for one (Welding Workmanship Standard, Section 8)",
+    "criteria": "Lifting lugs/eyes per drawing, rated and marked; Class A welds; dye penetrant (PT) after visual acceptance, no linear indications; proof load test where the drawing calls for one (Welding Workmanship Standard 4.10)",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -53,7 +53,7 @@
    },
    {
     "check_item": "Reservoir interior clean",
-    "criteria": "Wetted welds have no slag, no spatter (loose or fused) and filled craters; interior cleaned and inspected before paint or close-up (Welding Workmanship Standard, Section 1)",
+    "criteria": "Wetted welds have no slag, no spatter (loose or fused) and filled craters; interior cleaned and inspected before paint or close-up (Welding Workmanship Standard 4.2)",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -179,7 +179,7 @@
    },
    {
     "check_item": "Pipe welds and weld-on fittings",
-    "criteria": "Class A: socket-weld pipe backed off 1/16 in (1.5 mm) before welding; 100% independent visual inspection to the Welding Workmanship Standard (or the invoked code, e.g. ASME B31.1 / B31.3). Mark N/A if none",
+    "criteria": "Class A: socket-weld pipe backed off 1/16 in (1.5 mm) before welding; 100% independent visual inspection to the Welding Workmanship Standard 4.11 (or the invoked code, e.g. ASME B31.1 / B31.3). Mark N/A if none",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -1655,7 +1655,7 @@
    },
    {
     "check_item": "Lifting points",
-    "criteria": "Lifting lugs/eyes per drawing, rated and marked; Class A welds with MT or PT report attached, no linear indications. Mark N/A if none",
+    "criteria": "Lifting lugs/eyes per drawing, rated and marked; Class A welds; dye penetrant (PT) after visual acceptance, no linear indications; proof load test where the drawing calls for one (Welding Workmanship Standard 4.10). Mark N/A if none",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,
@@ -1769,7 +1769,7 @@
    },
    {
     "check_item": "Pipe welds and weld-on fittings",
-    "criteria": "Class A: socket-weld pipe backed off 1/16 in (1.5 mm) before welding; 100% independent visual inspection to the Welding Workmanship Standard (or the invoked code, e.g. ASME B31.1 / B31.3). Mark N/A if none",
+    "criteria": "Class A: socket-weld pipe backed off 1/16 in (1.5 mm) before welding; 100% independent visual inspection to the Welding Workmanship Standard 4.11 (or the invoked code, e.g. ASME B31.1 / B31.3). Mark N/A if none",
     "is_critical": 1,
     "numeric": 0,
     "record_text": 0,

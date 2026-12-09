@@ -60,7 +60,7 @@
   },
   {
    "columns": 1,
-   "description": "Filled from the welder's active Skill Authorization: under PSIF workmanship, the shop test for the material group and process when one is defined, not lapsed (Welding Workmanship Standard Section 2); otherwise the stage's welder skill.",
+   "description": "Filled from the welder's active Skill Authorization: under PSIF workmanship, the shop test for the material group and process when one is defined, not lapsed (Welding Workmanship Standard 4.3); otherwise the stage's welder skill.",
    "fieldname": "skill_authorization",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -84,7 +84,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-09 09:45:00.000000",
+ "modified": "2026-12-09 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit Welder",
