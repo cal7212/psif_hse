@@ -44,3 +44,4 @@ hse.patches.shop_qc_field_shop
 hse.patches.training_matrix_trn700_review
 hse.patches.training_matrix_trn700_ehs_review
 hse.patches.shop_qc_welding_review_decisions
+hse.patches.training_matrix_qc_skills

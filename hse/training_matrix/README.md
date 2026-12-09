@@ -129,6 +129,23 @@ period.
 - **Managers** can open their direct reports' matrices to authorize skills, set targets and
   confirm conditional (C) courses.
 - **Skill Matrix** report: employees × skills (A authorized, R ready, T in training, L lapsed).
+- **Shop QC skills** (migrate patch `training_matrix_qc_skills`, `setup/qc_skills.py`):
+  - Welding Workmanship Standard 4.3 shop tests for the common pairs: carbon steel MIG, flux-core
+    and stick; stainless TIG and MIG; aluminum TIG and MIG. Each is tagged with its material group
+    and process and lapses after 6 months without an accepted weld. Course TEC-10 is OJT on the
+    standard (welders come with prior welding training); the shop test itself is the Skill
+    Authorization, with positions and thickness in its Scope and the test record attached.
+  - Welding Workmanship Welder (fallback for other pairs), Code Welder - AWS D1.1 (TEC-13), Weld
+    Visual Inspector (TEC-11) and Dye Penetrant (PT) Examiner (TEC-12). These and the shop tests
+    are authorized by the Quality Manager only (Standard 2.1.2).
+  - QM-165 4.9.2: Pressure Test Inspector (TEC-14) and Final Release Inspector (TEC-15), also
+    authorizable by the Quality Manager.
+  - Blank skill fields on QC Stages are filled: Pressure Test Inspector on pump/motor, proof, hose
+    and Field Test stages; Final Release Inspector on the other final release stages; on Frame &
+    Weld (and any Weld Traceability Record stage), Weld Visual Inspector plus the workmanship and
+    code welder skills. Skills already chosen are kept. Ticking Weld Traceability Record and
+    Require Inspector Skill stays with the Quality Manager.
+  - Re-run by hand: `bench --site <site> execute hse.training_matrix.setup.qc_skills.setup`.
 
 `hrms` is now a required app.
 
