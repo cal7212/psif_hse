@@ -438,7 +438,9 @@ def welder_qualification(doc, row) -> tuple:
 
 	employee = row.employee
 	if not code_required(doc):
-		tagged, name = welding.authorization_for(employee, row.get("material_group"), row.get("process"))
+		tagged, name = welding.authorization_for(
+			employee, row.get("material_group"), row.get("welding_process")
+		)
 		if tagged:
 			expires = frappe.db.get_value("Skill Authorization", name, "expires_on") if name else None
 			return name, expires

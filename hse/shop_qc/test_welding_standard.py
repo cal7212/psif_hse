@@ -41,13 +41,13 @@ class UnitTestWeldingStandard(UnitTestCase):
 
 	def test_weld_record_fields(self):
 		row = fields("shop_qc/doctype/qc_unit_welder/qc_unit_welder.json")
-		for name in ("material_group", "process", "filler_metal"):
+		for name in ("material_group", "welding_process", "filler_metal"):
 			self.assertIn(name, row)
 		self.assertEqual(row["material_group"]["options"].split("\n")[1:], list(welding.MATERIAL_GROUPS))
-		self.assertEqual(row["process"]["options"].split("\n")[1:], list(welding.PROCESSES))
+		self.assertEqual(row["welding_process"]["options"].split("\n")[1:], list(welding.PROCESSES))
 		skill = fields("training_matrix/doctype/skill_definition/skill_definition.json")
 		self.assertEqual(skill["welding_lapse_months"]["default"], str(welding.DEFAULT_LAPSE_MONTHS))
-		self.assertEqual(skill["welding_process"]["options"], row["process"]["options"])
+		self.assertEqual(skill["welding_process"]["options"], row["welding_process"]["options"])
 
 	def test_dissimilar_joint_needs_stainless(self):
 		self.assertEqual(welding.qualification_group(welding.CARBON_TO_STAINLESS), welding.STAINLESS)

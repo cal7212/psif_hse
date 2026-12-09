@@ -2234,7 +2234,11 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			unit.reload()
 			unit.append(
 				"welders",
-				{"employee": self.employee, "material_group": "Carbon Steel", "process": "GMAW (MIG)"},
+				{
+					"employee": self.employee,
+					"material_group": "Carbon Steel",
+					"welding_process": "GMAW (MIG)",
+				},
 			)
 			unit.save()
 			# Welding Workmanship Standard Section 2: the inspector did not make the welds.

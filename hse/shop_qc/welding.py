@@ -66,7 +66,7 @@ def last_weld_date(employee: str, material_group: str, process: str, on_date=Non
 		join `tabQC Stage` s on s.name = i.stage
 		join `tabQC Unit Welder` w on w.parent = i.qc_unit and w.parenttype = 'QC Unit'
 		where i.docstatus = 1 and i.status = 'Accepted' and s.weld_record = 1
-			and w.employee = %(employee)s and w.process = %(process)s
+			and w.employee = %(employee)s and w.welding_process = %(process)s
 			and w.material_group in %(groups)s and i.inspection_date <= %(on)s
 		""",
 		{"employee": employee, "process": process, "groups": groups, "on": on},
@@ -110,7 +110,7 @@ def row_errors(row, workmanship: bool, on_date) -> list[str]:
 		label
 		for field, label in (
 			("material_group", _("material group")),
-			("process", _("process")),
+			("welding_process", _("process")),
 			("filler_metal", _("filler metal")),
 		)
 		if not row.get(field)
@@ -119,12 +119,12 @@ def row_errors(row, workmanship: bool, on_date) -> list[str]:
 		return [_("{0}: enter the {1} welded.").format(who, ", ".join(missing))]
 	if not workmanship:
 		return []
-	tagged, name = authorization_for(row.employee, row.material_group, row.process, on_date)
+	tagged, name = authorization_for(row.employee, row.material_group, row.welding_process, on_date)
 	if tagged and not name:
 		return [
 			_(
 				"{0} has no active {1} {2} welding qualification, or it lapsed with no weld in that material and process within its lapse period (Welding Workmanship Standard, Section 2)."
-			).format(who, qualification_group(row.material_group), row.process)
+			).format(who, qualification_group(row.material_group), row.welding_process)
 		]
 	return []
 

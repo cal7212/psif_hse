@@ -1135,7 +1135,7 @@ class QCInspection(Document):
 			# Material group, process and filler on every row; under PSIF workmanship, the shop test
 			# for that material group and process, not lapsed (Welding Workmanship Standard Section 2).
 			errors += welding.row_errors(row, not coded, self.inspection_date)
-			if not coded and welding.qualifying_skills(row.material_group, row.process):
+			if not coded and welding.qualifying_skills(row.material_group, row.welding_process):
 				continue
 			if skills and not any(
 				active_authorization(row.employee, skill, self.inspection_date) for skill in skills
