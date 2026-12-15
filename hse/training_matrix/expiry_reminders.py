@@ -284,8 +284,10 @@ def _what_to_do(r, course, progress) -> str:
 	if not course:
 		return _("Not online. The Training Coordinator will schedule it.")
 	if progress > 0:
-		return _("{0}% done in Learning. Finish the course.").format(f"{progress:.0f}")
-	return _("Take the course in Learning.")
+		return _("{0}% done in Learning. Finish the course and pass its quiz again.").format(
+			f"{progress:.0f}"
+		)
+	return _("Take the course in Learning, including its quiz.")
 
 
 def _reminder_html(rows, user, courses, progress, on_date) -> str:

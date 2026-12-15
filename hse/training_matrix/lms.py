@@ -9,7 +9,8 @@
   courses need 80% (TRN-700 Rev 1 Appendix A); others use the quiz's own pass mark.
 - An LMS Certificate's expiry date is copied to that record, for courses renewed per certificate.
 - When a refresher falls due, the course is reopened (lesson progress cleared) so the employee
-  takes it again. The earlier Training Record keeps the history.
+  takes it again, quizzes included: only quiz attempts made on or after the reopening date count
+  toward the new record. Earlier attempts and the earlier Training Record are kept as history.
 
 Built against Frappe Learning 2.66. Errors here are logged, never raised into the Learning
 portal, so a lesson save never fails because of this module.
@@ -114,14 +115,20 @@ def _safely(fn, *args):
 
 
 # ---------------------------------------------------------------- completion
-def best_scores(member: str, course: str) -> dict[str, tuple[float, float]]:
-	"""{quiz: (best percentage, quiz pass mark)} for every quiz in the course."""
+def best_scores(member: str, course: str, since=None) -> dict[str, tuple[float, float]]:
+	"""{quiz: (best percentage, quiz pass mark)} for every quiz in the course.
+
+	since: count only attempts made on or after this date (the course was reopened for a refresher).
+	"""
 	quizzes = frappe.get_all("LMS Quiz", filters={"course": course}, fields=["name", "passing_percentage"])
 	scores = {}
 	for q in quizzes:
+		filters = {"member": member, "quiz": q.name}
+		if since:
+			filters["creation"] = [">=", getdate(since)]
 		best = frappe.get_all(
 			"LMS Quiz Submission",
-			filters={"member": member, "quiz": q.name},
+			filters=filters,
 			fields=["percentage"],
 			order_by="percentage desc",
 			limit=1,
@@ -142,15 +149,33 @@ def complete_course(member: str, course: str, enrollment: str) -> list[str]:
 	employee = employee_for_user(member)
 	if not employee or not frappe.db.exists("Employee Training Matrix", employee):
 		return []
-	scores = best_scores(member, course)
-	created = []
+	created, scores_since = [], {}
 	for req in requirements_for_course(course):
-		if not passes(scores, req.verification_method):
+		# a reopened refresher needs the quizzes passed again: attempts before reopening don't count
+		since = reopened_on(employee, req.name)
+		if since not in scores_since:
+			scores_since[since] = best_scores(member, course, since)
+		if not passes(scores_since[since], req.verification_method):
 			continue
 		if already_recorded(employee, req.name, enrollment):
 			continue
-		created.append(create_lms_record(employee, member, req.name, course, enrollment, scores))
+		created.append(create_lms_record(employee, member, req.name, course, enrollment, scores_since[since]))
 	return created
+
+
+def reopened_on(employee: str, requirement: str):
+	"""When the course was last reopened for a refresher, if that was after the last completion."""
+	row = frappe.db.get_value(
+		"Employee Training Matrix Item",
+		{"parent": employee, "parenttype": "Employee Training Matrix", "training_requirement": requirement},
+		["lms_reset_on", "completed_on"],
+		as_dict=True,
+	)
+	if not row or not row.lms_reset_on:
+		return None
+	if row.completed_on and getdate(row.completed_on) > getdate(row.lms_reset_on):
+		return None
+	return getdate(row.lms_reset_on)
 
 
 def already_recorded(employee: str, requirement: str, enrollment: str) -> bool:

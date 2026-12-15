@@ -182,8 +182,9 @@ Set in **Training Matrix Settings → Expiry Reminders** (`expiry_reminders.py`)
   and what to do. Inside the last point, and after expiry, it repeats weekly until renewed. Each
   point is sent once; if someone enters the window late they get the nearest point only.
 - **Course reopening**: with the first reminder the LMS course is reopened (lesson progress
-  cleared) so it can be retaken straight away. The daily 30-day reopening still covers anything
-  missed. Completing the course creates the TRN-702 record, which moves the expiry and starts a
+  cleared) so it can be retaken straight away, quizzes included: only attempts made on or after
+  the reopening date count toward the new record (earlier attempts stay as history). The daily
+  30-day reopening still covers anything missed. Completing the course creates the TRN-702 record, which moves the expiry and starts a
   new reminder cycle.
 - **Leadership** (Mondays, 07:30): everything expiring within the first point or already expired,
   by department, with days left, when each person was last reminded and their status (Not started,
