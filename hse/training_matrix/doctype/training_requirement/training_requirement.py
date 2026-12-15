@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import add_months, cint
 
 from hse.training_matrix import status as st
+from hse.training_matrix.evidence import enqueue_recalculate_course
 from hse.training_matrix.matrix import enqueue_resync
 
 MATERIALS_REVIEW_MONTHS = 24  # TRN-700 §4.14
@@ -95,6 +96,10 @@ class TrainingRequirement(Document):
 	def on_update(self):
 		if not self.flags.skip_resync:
 			enqueue_resync()
+		before = self.get_doc_before_save()
+		if before and before.verification_method != self.verification_method:
+			# Records already submitted were judged against the old method; re-check them.
+			enqueue_recalculate_course(self.name)
 
 	def after_rename(self, old, new, merge=False):
 		frappe.db.set_value("Training Requirement", new, "course_id", new, update_modified=False)

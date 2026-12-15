@@ -19,6 +19,7 @@ records don't support.
 """
 
 import frappe
+from frappe import _
 from frappe.utils import getdate
 
 # Verification methods that need a TRN-704 Competency Evaluation to rate the employee Qualified.
@@ -212,6 +213,60 @@ def recalculate(employee: str, requirement: str) -> None:
 		row.update({**result, "completed_on": None, "expires_on": None})  # evidence cancelled or failed
 	matrix.flags.ignore_permissions = True
 	matrix.save()
+
+
+def recalculate_course(requirement: str) -> list[str]:
+	"""Re-check the evidence on every matrix row for the course.
+
+	Needed when the course's Competency Verification changes: records already submitted were
+	judged against the old method (e.g. LMS completions held In Progress while a practical was
+	required), and nothing else revisits them until another record or evaluation is submitted.
+	Returns the employees whose rows were recalculated.
+	"""
+	employees = frappe.get_all(
+		"Employee Training Matrix Item",
+		filters={"training_requirement": requirement, "parenttype": MATRIX},
+		pluck="parent",
+		distinct=True,
+	)
+	done = []
+	for employee in employees:
+		try:
+			recalculate(employee, requirement)
+			done.append(employee)
+		except Exception:
+			frappe.log_error(
+				title=f"Training evidence recalculation failed: {employee} / {requirement}",
+				reference_doctype=MATRIX,
+				reference_name=employee,
+			)
+	return done
+
+
+def enqueue_recalculate_course(requirement: str) -> None:
+	frappe.enqueue(
+		"hse.training_matrix.evidence.recalculate_course",
+		queue="long",
+		job_id=f"hse_training_evidence_{requirement}",
+		deduplicate=True,
+		enqueue_after_commit=True,
+		requirement=requirement,
+	)
+
+
+@frappe.whitelist()
+def recalculate_course_evidence(requirement: str) -> None:
+	"""'Recalculate Evidence' button on the Training Requirement form."""
+	from hse.training_matrix.matrix import MANAGE_ROLES
+
+	frappe.only_for(MANAGE_ROLES)
+	frappe.get_doc("Training Requirement", requirement).check_permission("read")
+	enqueue_recalculate_course(requirement)
+	frappe.msgprint(
+		_("Every employee's evidence for {0} will be re-checked in the background.").format(
+			frappe.bold(requirement)
+		)
+	)
 
 
 def recalculate_fit_test_courses(employee: str) -> None:

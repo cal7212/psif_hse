@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import today
@@ -62,6 +64,7 @@ class IntegrationTestTrainingRecord(IntegrationTestCase):
 		make_requirement("_T-QUIZ", "Quiz (80%)")
 		make_requirement("_T-PRAC", "Practical Demonstration")
 		make_requirement("_T-HAZ", "Practical Evaluation", high_hazard=1)
+		make_requirement("_T-SWITCH", "Practical Demonstration")
 		company, gender = ensure_company(), ensure_gender()
 		cls.trainee = make_employee(
 			"_t_trainee@example.com", company=company, gender=gender, designation=DESIGNATION
@@ -154,3 +157,31 @@ class IntegrationTestTrainingRecord(IntegrationTestCase):
 			}
 		)
 		self.assertRaises(frappe.ValidationError, evaluation.insert)
+
+	def test_verification_change_rechecks_existing_records(self):
+		"""Training done while a practical was required counts once the course is LMS-only."""
+		from hse.training_matrix.evidence import recalculate_course
+
+		doc = self.record("_T-SWITCH")
+		doc.submit()
+		self.acknowledge(doc)
+		row = row_for(self.trainee, "_T-SWITCH")
+		self.assertEqual((row.status, row.training_record), (st.IN_PROGRESS, None))
+
+		target = (
+			"hse.training_matrix.doctype.training_requirement.training_requirement.enqueue_recalculate_course"
+		)
+		req = frappe.get_doc("Training Requirement", "_T-SWITCH")
+		req.flags.skip_resync = True
+		with patch(target) as enqueued:
+			req.duration_minutes = 30  # unrelated edit: no recalculation
+			req.save()
+			enqueued.assert_not_called()
+			req.verification_method = "LMS Completion Record"
+			req.save()
+			enqueued.assert_called_once_with("_T-SWITCH")
+
+		self.assertIn(self.trainee, recalculate_course("_T-SWITCH"))
+		row = row_for(self.trainee, "_T-SWITCH")
+		self.assertEqual((row.qualification, row.training_record), (st.QUALIFIED, doc.name))
+		self.assertFalse(row.in_progress)

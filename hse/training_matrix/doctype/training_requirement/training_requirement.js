@@ -18,6 +18,17 @@ frappe.ui.form.on("Training Requirement", {
 					training_requirement: frm.doc.name,
 				})
 			);
+			if (frappe.user.has_role(["System Manager", "HR Manager", "Training Coordinator"])) {
+				frm.add_custom_button(
+					__("Recalculate Evidence"),
+					() =>
+						frappe.call({
+							method: "hse.training_matrix.evidence.recalculate_course_evidence",
+							args: { requirement: frm.doc.name },
+						}),
+					__("Training Matrix")
+				);
+			}
 		}
 	},
 	all_employees(frm) {
