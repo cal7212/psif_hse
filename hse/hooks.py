@@ -397,6 +397,14 @@ scheduler_events = {
 		"0 7 * * 1": [
 			"hse.training_matrix.notifications.monthly_status_email",
 		],
+		# Training Matrix: expiry reminders to employees (90 / 60 / 30 days, then weekly); reopens the LMS course
+		"0 6 * * *": [
+			"hse.training_matrix.expiry_reminders.daily",
+		],
+		# Training Matrix: weekly summary of expiring training by department to leadership
+		"30 7 * * 1": [
+			"hse.training_matrix.expiry_reminders.weekly_leadership_summary",
+		],
 		# HSE Snapshot emails: checks the settings time zone itself (Monday 8:00 AM Eastern by default)
 		"*/10 * * * *": [
 			"hse.hse.snapshot.scheduled",

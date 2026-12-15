@@ -17,6 +17,8 @@ class PSIFIMSEmailSettings(Document):
 		assignment_emails: DF.Check
 		certificate_reminder_email: DF.Check
 		escalation_email: DF.Check
+		expiry_leadership_email: DF.Check
+		expiry_reminder_email: DF.Check
 		monthly_email: DF.Check
 		request_decision_email: DF.Check
 		retraining_email: DF.Check

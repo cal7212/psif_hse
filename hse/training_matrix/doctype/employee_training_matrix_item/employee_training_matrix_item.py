@@ -33,6 +33,9 @@ class EmployeeTrainingMatrixItem(Document):
 		escalated_on: DF.Date | None
 		evidence: DF.SmallText | None
 		expires_on: DF.Date | None
+		expiry_reminded_on: DF.Date | None
+		expiry_reminder_for: DF.Date | None
+		expiry_reminder_stage: DF.Int
 		first_completed_on: DF.Date | None
 		high_hazard: DF.Check
 		in_progress: DF.Check

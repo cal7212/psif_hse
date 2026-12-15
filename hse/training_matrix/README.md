@@ -173,6 +173,27 @@ certificate deadline for external training (10 business days).
 - After the escalation threshold, the escalation recipients get one email listing every item and
   a ToDo on each matrix. Each item escalates once; the dates are on the matrix row.
 
+### Expiry reminders (TRN-700 §4.9)
+
+Set in **Training Matrix Settings → Expiry Reminders** (`expiry_reminders.py`).
+
+- **Employees** (daily, 06:00): when required, completed training reaches a *Remind At* point
+  (default 90, 60, 30 days before expiry) the employee gets one email listing what expires, when,
+  and what to do. Inside the last point, and after expiry, it repeats weekly until renewed. Each
+  point is sent once; if someone enters the window late they get the nearest point only.
+- **Course reopening**: with the first reminder the LMS course is reopened (lesson progress
+  cleared) so it can be retaken straight away. The daily 30-day reopening still covers anything
+  missed. Completing the course creates the TRN-702 record, which moves the expiry and starts a
+  new reminder cycle.
+- **Leadership** (Mondays, 07:30): everything expiring within the first point or already expired,
+  by department, with days left, when each person was last reminded and their status (Not started,
+  % in Learning, Awaiting evaluation, No LMS course), plus what was renewed in the last 7 days.
+  Goes to *Leadership Summary To* roles / people, or the company-wide report recipients.
+- Courses under an open Retraining Assignment are left to that assignment.
+- The matrix row shows the expiry being reminded for, the last point sent and when.
+- *Expiry Reminders* buttons on the settings page send either email now. PSIF IMS Email Settings
+  switches each email off; course reopening still happens.
+
 ### Monthly status report
 
 Every Monday at 07:00 the job checks for the first Monday of the month. Each manager gets their

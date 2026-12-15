@@ -18,7 +18,12 @@
   "column_break_a",
   "absence_due_days",
   "section_requests",
-  "certificate_business_days"
+  "certificate_business_days",
+  "section_expiry",
+  "expiry_reminder_days",
+  "column_break_x",
+  "expiry_report_roles",
+  "expiry_report_users"
  ],
  "fields": [
   {
@@ -109,10 +114,39 @@
    "label": "Certificate Due (business days after external training)",
    "default": "10",
    "non_negative": 1
+  },
+  {
+   "fieldname": "section_expiry",
+   "fieldtype": "Section Break",
+   "label": "Expiry Reminders",
+   "description": "Before required training expires, the employee is emailed at each of these points and the LMS course is reopened with the first one. Inside the last point, and after expiry, the reminder repeats weekly until the training is renewed. A weekly summary by department goes to the leadership recipients (the company-wide report recipients when none are set)."
+  },
+  {
+   "fieldname": "expiry_reminder_days",
+   "fieldtype": "Data",
+   "label": "Remind At (days before expiry)",
+   "default": "90, 60, 30",
+   "description": "Comma-separated, e.g. 90, 60, 30."
+  },
+  {
+   "fieldname": "column_break_x",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry_report_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Leadership Summary To Roles",
+   "options": "Training Matrix Settings Role"
+  },
+  {
+   "fieldname": "expiry_report_users",
+   "fieldtype": "Table MultiSelect",
+   "label": "Leadership Summary To People",
+   "options": "Training Matrix Settings User"
   }
  ],
  "links": [],
- "modified": "2026-11-21 12:00:00.000000",
+ "modified": "2026-12-15 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Training Matrix Settings",

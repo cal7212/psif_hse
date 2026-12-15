@@ -17,6 +17,8 @@ SWITCHES = (
 	"monthly_email",
 	"request_decision_email",
 	"certificate_reminder_email",
+	"expiry_reminder_email",
+	"expiry_leadership_email",
 	"assignment_emails",
 )
 # monthly_email used to live on Training Matrix Settings; its saved value carries over.

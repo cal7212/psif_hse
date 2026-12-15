@@ -13,6 +13,8 @@
   "monthly_email",
   "request_decision_email",
   "certificate_reminder_email",
+  "expiry_reminder_email",
+  "expiry_leadership_email",
   "section_all",
   "assignment_emails",
   "section_snapshot",
@@ -72,6 +74,20 @@
    "description": "To the employee and manager when an external training certificate is late. When off, no reminder is recorded, so turning it back on reminds once for each certificate still late."
   },
   {
+   "fieldname": "expiry_reminder_email",
+   "fieldtype": "Check",
+   "label": "Training Expiry Reminder",
+   "default": "1",
+   "description": "To the employee before required training expires (Training Matrix Settings → Remind At), then weekly. When off, the LMS course is still reopened and the reminder is recorded as sent."
+  },
+  {
+   "fieldname": "expiry_leadership_email",
+   "fieldtype": "Check",
+   "label": "Weekly Expiring Training Summary",
+   "default": "1",
+   "description": "Mondays: training expiring soon or expired, by department, to the leadership recipients in Training Matrix Settings."
+  },
+  {
    "fieldname": "section_all",
    "fieldtype": "Section Break",
    "label": "All Modules"
@@ -97,7 +113,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-21 12:00:00.000000",
+ "modified": "2026-12-15 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "PSIF IMS Email Settings",

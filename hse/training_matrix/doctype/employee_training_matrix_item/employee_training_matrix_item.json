@@ -39,6 +39,11 @@
   "overdue_since",
   "manager_notified_on",
   "escalated_on",
+  "section_expiry",
+  "expiry_reminder_for",
+  "expiry_reminder_stage",
+  "column_break_expiry",
+  "expiry_reminded_on",
   "section_context",
   "is_required",
   "high_hazard",
@@ -292,6 +297,35 @@
    "read_only": 1
   },
   {
+   "fieldname": "section_expiry",
+   "fieldtype": "Section Break",
+   "label": "Expiry Reminders",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "expiry_reminder_for",
+   "fieldtype": "Date",
+   "label": "Reminding For Expiry",
+   "read_only": 1,
+   "description": "The expiry date the reminders below were sent for. A new completion starts a new cycle."
+  },
+  {
+   "fieldname": "expiry_reminder_stage",
+   "fieldtype": "Int",
+   "label": "Last Reminder (days before expiry)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_expiry",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "expiry_reminded_on",
+   "fieldtype": "Date",
+   "label": "Last Reminded",
+   "read_only": 1
+  },
+  {
    "fieldname": "section_context",
    "fieldtype": "Section Break",
    "label": "Context",
@@ -348,7 +382,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-15 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Employee Training Matrix Item",

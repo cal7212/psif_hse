@@ -28,6 +28,9 @@ class TrainingMatrixSettings(Document):
 		escalation_days: DF.Int
 		escalation_roles: DF.TableMultiSelect[TrainingMatrixSettingsRole]
 		escalation_users: DF.TableMultiSelect[TrainingMatrixSettingsUser]
+		expiry_reminder_days: DF.Data | None
+		expiry_report_roles: DF.TableMultiSelect[TrainingMatrixSettingsRole]
+		expiry_report_users: DF.TableMultiSelect[TrainingMatrixSettingsUser]
 		report_roles: DF.TableMultiSelect[TrainingMatrixSettingsRole]
 		report_users: DF.TableMultiSelect[TrainingMatrixSettingsUser]
 	# end: auto-generated types
@@ -37,3 +40,9 @@ class TrainingMatrixSettings(Document):
 			frappe.throw(_("Escalate After must be at least 1 day."))
 		if (self.absence_days or 0) < 1:
 			frappe.throw(_("The absence threshold must be at least 1 day."))
+		from hse.training_matrix.expiry_reminders import parse_thresholds
+
+		days = parse_thresholds(self.expiry_reminder_days)
+		if self.expiry_reminder_days and not days:
+			frappe.throw(_("Remind At must be whole numbers of days before expiry, e.g. 90, 60, 30."))
+		self.expiry_reminder_days = ", ".join(str(d) for d in days) if days else None
