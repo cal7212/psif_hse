@@ -33,6 +33,7 @@ class TrainingMatrixSettings(Document):
 		expiry_report_users: DF.TableMultiSelect[TrainingMatrixSettingsUser]
 		report_roles: DF.TableMultiSelect[TrainingMatrixSettingsRole]
 		report_users: DF.TableMultiSelect[TrainingMatrixSettingsUser]
+		retraining_reminder_days: DF.Data | None
 	# end: auto-generated types
 
 	def validate(self):
@@ -42,7 +43,12 @@ class TrainingMatrixSettings(Document):
 			frappe.throw(_("The absence threshold must be at least 1 day."))
 		from hse.training_matrix.expiry_reminders import parse_thresholds
 
-		days = parse_thresholds(self.expiry_reminder_days)
-		if self.expiry_reminder_days and not days:
-			frappe.throw(_("Remind At must be whole numbers of days before expiry, e.g. 90, 60, 30."))
-		self.expiry_reminder_days = ", ".join(str(d) for d in days) if days else None
+		for field, example in (("expiry_reminder_days", "90, 60, 30"), ("retraining_reminder_days", "7, 3")):
+			days = parse_thresholds(self.get(field))
+			if self.get(field) and not days:
+				frappe.throw(
+					_("{0} must be whole numbers of days, e.g. {1}.").format(
+						_(self.meta.get_label(field)), example
+					)
+				)
+			self.set(field, ", ".join(str(d) for d in days) if days else None)

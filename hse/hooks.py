@@ -343,9 +343,16 @@ doc_events = {
 			"hse.housekeeping_inspection.events.on_update",
 			"hse.shop_qc.events.on_update",
 			"hse.quality_metrics.supplier_links.on_update",  # QM-145 open NCR / SCAR / SPAR counts on the Approved Supplier
+			"hse.hse.action_reminders.on_update",  # ToDo for each Assigned To on an open CAPA / SCAR action
 		],
 		"on_trash": "hse.quality_metrics.ncr.on_trash",  # clear source links so test NCRs can be deleted
 		"after_delete": "hse.quality_metrics.supplier_links.after_delete",
+	},
+	# Corrective actions: ToDo for each Assigned To user, closed once their actions are complete
+	"Injury_Illness Report": {
+		"on_update": "hse.hse.action_reminders.on_update",
+		"on_update_after_submit": "hse.hse.action_reminders.on_update",
+		"on_cancel": "hse.hse.action_reminders.on_cancel",
 	},
 	"Quality Goal": {
 		"validate": "hse.quality_metrics.events.quality_goal_validate",
@@ -397,11 +404,12 @@ scheduler_events = {
 		"0 7 * * 1": [
 			"hse.training_matrix.notifications.monthly_status_email",
 		],
-		# Training Matrix: expiry reminders to employees (90 / 60 / 30 days, then weekly); reopens the LMS course
+		# Training Matrix: expiry and retraining reminders to employees, LMS course reopening, Training
+		# actions completed; corrective action reminders on incidents and NCRs
 		"0 6 * * *": [
 			"hse.training_matrix.expiry_reminders.daily",
 		],
-		# Training Matrix: weekly summary of expiring training by department to leadership
+		# Weekly leadership summary by department: expiring training, open retraining, overdue actions
 		"30 7 * * 1": [
 			"hse.training_matrix.expiry_reminders.weekly_leadership_summary",
 		],

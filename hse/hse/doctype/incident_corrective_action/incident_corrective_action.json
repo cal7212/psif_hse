@@ -25,6 +25,10 @@
   "date_start",
   "date_done",
   "date_verify",
+  "retraining_assignment",
+  "reminder_for",
+  "reminder_stage",
+  "reminded_on",
   "details_section",
   "task_description",
   "attachments",
@@ -554,6 +558,38 @@
    "unique": 0
   },
   {
+   "fieldname": "retraining_assignment",
+   "fieldtype": "Link",
+   "label": "Retraining Assignment",
+   "options": "Retraining Assignment",
+   "read_only": 1,
+   "allow_on_submit": 1,
+   "description": "Training actions: completed automatically once everyone on the assignment has retrained."
+  },
+  {
+   "fieldname": "reminder_for",
+   "fieldtype": "Date",
+   "label": "Reminding For Due Date",
+   "read_only": 1,
+   "hidden": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "reminder_stage",
+   "fieldtype": "Int",
+   "label": "Last Reminder (days before due)",
+   "read_only": 1,
+   "hidden": 1,
+   "allow_on_submit": 1
+  },
+  {
+   "fieldname": "reminded_on",
+   "fieldtype": "Date",
+   "label": "Last Reminded",
+   "read_only": 1,
+   "allow_on_submit": 1
+  },
+  {
    "allow_bulk_edit": 0,
    "allow_in_quick_entry": 0,
    "allow_on_submit": 0,
@@ -756,7 +792,7 @@
  "istable": 1,
  "make_attachments_public": 0,
  "max_attachments": 0,
- "modified": "2026-11-18 14:00:00.000000",
+ "modified": "2026-12-15 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "Incident Corrective Action",

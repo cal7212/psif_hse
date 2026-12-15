@@ -161,3 +161,71 @@ class IntegrationTestRetrainingAssignment(IntegrationTestCase):
 		finally:
 			frappe.db.set_single_value(settings, "retraining_email", 1)
 			frappe.clear_document_cache(settings, settings)
+
+	def test_get_employees(self):
+		from hse.training_matrix.retraining import get_employees
+
+		found = {e.employee for e in get_employees("Designation", DESIGNATION)}
+		self.assertIn(self.employee, found)
+		everyone = {e.employee for e in get_employees("All Active Employees")}
+		self.assertTrue(found <= everyone)
+		self.assertRaises(frappe.ValidationError, get_employees, "Department")  # needs a department
+
+	def test_overdue_retraining_one_todo_per_manager_and_progress(self):
+		from erpnext.setup.doctype.employee.test_employee import make_employee
+
+		from hse.training_matrix.retraining import progress
+
+		manager = make_employee(
+			"_t_retrain_mgr@example.com", company=ensure_company(), gender=ensure_gender()
+		)
+		manager_user = frappe.db.get_value("Employee", manager, "user_id")
+		frappe.db.set_value("Employee", self.employee, "reports_to", manager)
+		self.addCleanup(frappe.db.set_value, "Employee", self.employee, "reports_to", None)
+		name = create_assignment(
+			"Nonconformance or CAPA",
+			[self.employee],
+			["_T-RT-HAZCOM"],
+			add_days(today(), -20),
+			add_days(today(), -1),
+			"test",
+		)
+		self.addCleanup(lambda: frappe.get_doc("Retraining Assignment", name).cancel())
+		self.assertEqual(row(self.employee, "_T-RT-HAZCOM").status, st.OVERDUE)
+		process_overdue(today())
+		self.assertTrue(
+			frappe.db.exists(
+				"ToDo",
+				{
+					"reference_type": "Retraining Assignment",
+					"reference_name": name,
+					"allocated_to": manager_user,
+					"status": "Open",
+				},
+			)
+		)
+		assignment = frappe.get_doc("Retraining Assignment", name)
+		self.assertEqual(progress(assignment)[:2], (0, 1))
+		matrix = frappe.get_doc("Employee Training Matrix", self.employee)
+		next(r for r in matrix.items if r.training_requirement == "_T-RT-HAZCOM").completed_on = today()
+		matrix.save()
+		self.assertEqual(progress(assignment)[:2], (1, 1))
+
+	def test_retraining_reminder_before_due(self):
+		from hse.training_matrix.expiry_reminders import send_reminders
+
+		name = create_assignment(
+			"Incident or Near Miss",
+			[self.employee],
+			["_T-RT-HAZCOM"],
+			today(),
+			add_days(today(), 3),
+			"test",
+		)
+		self.addCleanup(lambda: frappe.get_doc("Retraining Assignment", name).cancel())
+		send_reminders(today())
+		hazcom = row(self.employee, "_T-RT-HAZCOM")
+		self.assertEqual((hazcom.expiry_reminder_stage, str(hazcom.expiry_reminded_on)), (3, str(today())))
+		before = frappe.db.count("Email Queue", {"reference_name": self.employee})
+		send_reminders(today())  # same point: not sent twice
+		self.assertEqual(frappe.db.count("Email Queue", {"reference_name": self.employee}), before)

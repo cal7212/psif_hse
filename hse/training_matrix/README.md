@@ -195,6 +195,34 @@ Set in **Training Matrix Settings → Expiry Reminders** (`expiry_reminders.py`)
 - *Expiry Reminders* buttons on the settings page send either email now. PSIF IMS Email Settings
   switches each email off; course reopening still happens.
 
+### Retraining reminders and company-wide retraining (TRN-700 §4.10)
+
+- **Reminders**: an employee with open retraining is emailed at each *Retraining Remind At* point
+  (Training Matrix Settings, default 7 and 3 days before the due date), then weekly once overdue
+  with their manager copied. The email gives the reason and the source (e.g. the NCR number) and
+  what to do: take the course, read and acknowledge, or attend the session. Online courses are
+  reopened with the first reminder, except for Read & Acknowledge and Instructor-led retraining.
+- **Get Employees** on a draft Retraining Assignment adds all active employees, or those in a
+  Department, Training Role or Designation, or everyone trained on the listed courses. Managers
+  without an assigner role get only their own team.
+- More than 20 employees: the matrices are updated in the background after submit.
+- Overdue retraining gives each manager **one** ToDo on the Retraining Assignment listing their
+  people, instead of one per employee; escalation works the same way.
+
+### Corrective actions on incidents and NCRs (`hse/hse/action_reminders.py`)
+
+- Saving an Injury_Illness Report or Nonconformance Report gives each Assigned To user one ToDo
+  for their open actions; it closes once all of them have a Completion Date.
+- Reminders at each *Remind At* point in PSIF IMS Email Settings (default 7 and 3 days before
+  due), then weekly once overdue. The first overdue reminder copies the Safety Manager
+  (incidents) or Quality Manager (NCRs), or the escalation recipients if nobody holds the role.
+- **Retraining Required** on the report asks which open Training action the retraining completes
+  (or adds one on submit). Once everyone on the assignment has completed every course after its
+  effective date, the action's Completion Date is filled in (daily). Employees who have left
+  don't hold it open.
+- The Monday leadership summary lists open retraining and overdue corrective actions by department
+  (the assignee's department).
+
 ### Monthly status report
 
 Every Monday at 07:00 the job checks for the first Monday of the month. Each manager gets their

@@ -7,7 +7,12 @@ from frappe.model.document import Document
 from frappe.utils import get_url, getdate
 
 from hse.hse.email_settings import email_enabled
-from hse.training_matrix.retraining import apply_retraining, can_assign
+from hse.training_matrix.retraining import (
+	apply_to,
+	can_assign,
+	link_corrective_action,
+	unlink_corrective_action,
+)
 
 
 class RetrainingAssignment(Document):
@@ -27,6 +32,7 @@ class RetrainingAssignment(Document):
 		)
 
 		amended_from: DF.Link | None
+		corrective_action: DF.Data | None
 		courses: DF.Table[RetrainingAssignmentCourse]
 		delivery: DF.Literal["As Per Course", "Read & Acknowledge", "Instructor-led"]
 		due_date: DF.Date
@@ -68,14 +74,20 @@ class RetrainingAssignment(Document):
 					)
 
 	def on_submit(self):
-		for row in self.employees:
-			apply_retraining(row.employee)
+		if apply_to([r.employee for r in self.employees], self.name):
+			frappe.msgprint(
+				_("{0} employees: their training matrices are being updated in the background.").format(
+					len(self.employees)
+				),
+				alert=True,
+			)
+		link_corrective_action(self)
 		if not self.flags.skip_notify:
 			self.notify_employees()
 
 	def on_cancel(self):
-		for row in self.employees:
-			apply_retraining(row.employee)
+		apply_to([r.employee for r in self.employees], self.name)
+		unlink_corrective_action(self)
 
 	def notify_employees(self):
 		if not email_enabled("retraining_email"):

@@ -14,6 +14,8 @@ class PSIFIMSEmailSettings(Document):
 		from frappe.types import DF
 
 		acknowledgment_email: DF.Check
+		action_reminder_days: DF.Data | None
+		action_reminder_email: DF.Check
 		assignment_emails: DF.Check
 		certificate_reminder_email: DF.Check
 		escalation_email: DF.Check
@@ -21,6 +23,7 @@ class PSIFIMSEmailSettings(Document):
 		expiry_reminder_email: DF.Check
 		monthly_email: DF.Check
 		request_decision_email: DF.Check
+		retraining_reminder_email: DF.Check
 		retraining_email: DF.Check
 	# end: auto-generated types
 

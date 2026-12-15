@@ -193,3 +193,210 @@ def record_return_from_absence(
 	)
 	frappe.msgprint(_("Retraining assigned for {0} course(s): {1}").format(len(courses), name))
 	return name
+
+
+# ---------------------------------------------------------------- Get Employees (many at once)
+BACKGROUND_AT = 20  # more employees than this: matrix updates run in the background
+BASES = ("All Active Employees", "Department", "Training Role", "Designation", "Trained on the Courses")
+
+
+@frappe.whitelist()
+def get_employees(basis: str, value: str | None = None, courses: str | list | None = None) -> list[dict]:
+	"""Employees for the Get Employees button on a Retraining Assignment.
+
+	Managers without an assigner role only get their own direct reports, as in validate().
+	"""
+	if basis not in BASES:
+		frappe.throw(_("Choose how to select employees."))
+	if basis not in (BASES[0], BASES[4]) and not value:
+		frappe.throw(_("Choose the {0}.").format(_(basis)))
+	filters = {"status": "Active"}
+	names = None
+	if basis == "Department":
+		filters["department"] = value
+	elif basis == "Designation":
+		filters["designation"] = value
+	elif basis == "Training Role":
+		names = frappe.get_all(
+			"Employee Training Matrix Role",
+			filters={"parenttype": MATRIX, "training_role": value},
+			pluck="parent",
+			distinct=True,
+		)
+	elif basis == "Trained on the Courses":
+		from hse.training_matrix.doctype.document_revision.document_revision import trained_employees
+
+		courses = json.loads(courses) if isinstance(courses, str) else (courses or [])
+		if not courses:
+			frappe.throw(_("Add the courses first."))
+		names = sorted({e for c in courses for e in trained_employees(c)})
+	if names is not None:
+		filters["name"] = ["in", names or [""]]
+	user = frappe.session.user
+	if user != "Administrator" and not set(frappe.get_roles(user)) & set(ASSIGNER_ROLES):
+		me = frappe.db.get_value("Employee", {"user_id": user}, "name")
+		filters["reports_to"] = me or ""
+	return frappe.get_all(
+		"Employee",
+		filters=filters,
+		fields=["name as employee", "employee_name"],
+		order_by="employee_name asc",
+	)
+
+
+def apply_many(employees: list[str]) -> None:
+	for employee in employees:
+		try:
+			apply_retraining(employee)
+		except Exception:
+			frappe.log_error(
+				title=_("Retraining could not be applied to {0}").format(employee),
+				reference_doctype=MATRIX,
+				reference_name=employee,
+			)
+
+
+def apply_to(employees: list[str], assignment: str) -> bool:
+	"""Update each matrix now, or in the background for a long list. True when queued."""
+	if len(employees) <= BACKGROUND_AT:
+		for employee in employees:
+			apply_retraining(employee)
+		return False
+	frappe.enqueue(
+		"hse.training_matrix.retraining.apply_many",
+		queue="long",
+		timeout=1800,
+		job_id=f"hse_retraining_{assignment}",
+		deduplicate=True,
+		enqueue_after_commit=True,
+		employees=employees,
+	)
+	return True
+
+
+# ---------------------------------------------------------------- Training actions on incidents / NCRs
+# Source report -> the corrective action table a retraining is tracked on.
+ACTION_TABLES = {"Injury_Illness Report": "corrective_actions", "Nonconformance Report": "capa_actions"}
+ACTION = "Incident Corrective Action"
+TRAINING_ACTION = "Training"
+
+
+def progress(assignment) -> tuple[int, int, object]:
+	"""(employees done, employees listed, last completion) for a submitted assignment.
+
+	Done means every listed course was completed on or after the effective date.
+	"""
+	# someone who has left can't retrain, so they don't hold the action open
+	employees = frappe.get_all(
+		"Employee",
+		filters={"name": ["in", [r.employee for r in assignment.employees] or [""]], "status": "Active"},
+		pluck="name",
+	)
+	courses = [r.training_requirement for r in assignment.courses]
+	if not employees or not courses:
+		return 0, len(employees), None
+	rows = frappe.get_all(
+		"Employee Training Matrix Item",
+		filters={
+			"parenttype": MATRIX,
+			"parent": ["in", employees],
+			"training_requirement": ["in", courses],
+			"completed_on": [">=", assignment.effective_date],
+		},
+		fields=["parent", "training_requirement", "completed_on"],
+	)
+	done_courses: dict[str, set] = {}
+	last = None
+	for r in rows:
+		done_courses.setdefault(r.parent, set()).add(r.training_requirement)
+		last = max(last, getdate(r.completed_on)) if last else getdate(r.completed_on)
+	done = [e for e in employees if done_courses.get(e, set()) >= set(courses)]
+	return len(done), len(employees), last
+
+
+def link_corrective_action(assignment) -> str | None:
+	"""On submit: tie the retraining to a Training action on its incident / NCR, adding one if none
+	was chosen. Returns the action row name."""
+	table = ACTION_TABLES.get(assignment.reference_doctype)
+	if not table or not assignment.reference_name:
+		return None
+	parent = assignment.reference_doctype, assignment.reference_name
+	row = None
+	if assignment.corrective_action:
+		row = frappe.db.get_value(
+			ACTION,
+			{"name": assignment.corrective_action, "parenttype": parent[0], "parent": parent[1]},
+			"name",
+		)
+	courses = ", ".join(r.training_requirement for r in assignment.courses)
+	if row:
+		frappe.db.set_value(ACTION, row, "retraining_assignment", assignment.name)
+		if not frappe.db.get_value(ACTION, row, "date_due"):
+			frappe.db.set_value(ACTION, row, "date_due", assignment.due_date)
+	else:
+		idx = frappe.db.count(ACTION, {"parenttype": parent[0], "parent": parent[1], "parentfield": table})
+		doc = frappe.get_doc(
+			{
+				"doctype": ACTION,
+				"parenttype": parent[0],
+				"parent": parent[1],
+				"parentfield": table,
+				"idx": idx + 1,
+				"title": _("Retraining: {0}").format(courses)[:140],
+				"action_type": TRAINING_ACTION,
+				"priority": "Medium",
+				"assigned_to": assignment.owner if assignment.owner != "Administrator" else None,
+				"date_start": assignment.effective_date,
+				"date_due": assignment.due_date,
+				"task_description": _("{0} employee(s) retrain on {1} ({2}).").format(
+					len(assignment.employees), courses, assignment.name
+				),
+				"retraining_assignment": assignment.name,
+			}
+		)
+		doc.db_insert()
+		row = doc.name
+	refresh_action_summary(*parent)
+	assignment.db_set("corrective_action", row, update_modified=False)
+	from hse.hse.action_reminders import on_update as assign_actions
+
+	assign_actions(frappe.get_doc(*parent))  # ToDo for whoever the Training action is assigned to
+	return row
+
+
+def unlink_corrective_action(assignment) -> None:
+	frappe.db.set_value(ACTION, {"retraining_assignment": assignment.name}, "retraining_assignment", None)
+
+
+def refresh_action_summary(doctype: str, name: str) -> None:
+	"""Next Action Due / All Actions Completed on an Injury_Illness Report after a row changes."""
+	if doctype != "Injury_Illness Report":
+		return
+	from hse.hse.doctype.injury_illness_report.injury_illness_report import corrective_action_summary
+
+	rows = frappe.get_all(
+		ACTION,
+		filters={"parenttype": doctype, "parent": name, "parentfield": ACTION_TABLES[doctype]},
+		fields=["date_due", "date_done"],
+	)
+	due, done = corrective_action_summary(rows)
+	frappe.db.set_value(doctype, name, {"date_due": due, "date_done": done}, update_modified=False)
+
+
+def complete_training_actions() -> list[str]:
+	"""Daily: a Training action whose retraining everyone has finished gets its Completion Date."""
+	completed = []
+	for row in frappe.get_all(
+		ACTION,
+		filters={"retraining_assignment": ["is", "set"], "date_done": ["is", "not set"]},
+		fields=["name", "parent", "parenttype", "retraining_assignment"],
+	):
+		assignment = frappe.get_doc(ASSIGNMENT, row.retraining_assignment)
+		if assignment.docstatus != 1:
+			continue
+		done, total, last = progress(assignment)
+		if total and done == total:
+			frappe.db.set_value(ACTION, row.name, "date_done", last or getdate(), update_modified=False)
+			refresh_action_summary(row.parenttype, row.parent)
+			completed.append(row.name)
+	return completed

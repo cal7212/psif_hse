@@ -21,6 +21,7 @@
   "certificate_business_days",
   "section_expiry",
   "expiry_reminder_days",
+  "retraining_reminder_days",
   "column_break_x",
   "expiry_report_roles",
   "expiry_report_users"
@@ -129,6 +130,13 @@
    "description": "Comma-separated, e.g. 90, 60, 30."
   },
   {
+   "fieldname": "retraining_reminder_days",
+   "fieldtype": "Data",
+   "label": "Retraining Remind At (days before due)",
+   "default": "7, 3",
+   "description": "Retraining Assignments: the employee is emailed at each point, then weekly once overdue with their manager copied."
+  },
+  {
    "fieldname": "column_break_x",
    "fieldtype": "Column Break"
   },
@@ -146,7 +154,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-15 14:30:00.000000",
+ "modified": "2026-12-15 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Training Matrix Settings",

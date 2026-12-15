@@ -299,20 +299,20 @@
   {
    "fieldname": "section_expiry",
    "fieldtype": "Section Break",
-   "label": "Expiry Reminders",
+   "label": "Due Reminders",
    "collapsible": 1
   },
   {
    "fieldname": "expiry_reminder_for",
    "fieldtype": "Date",
-   "label": "Reminding For Expiry",
+   "label": "Reminding For Date",
    "read_only": 1,
-   "description": "The expiry date the reminders below were sent for. A new completion starts a new cycle."
+   "description": "The expiry or retraining due date the reminders below were sent for. A new date starts a new cycle."
   },
   {
    "fieldname": "expiry_reminder_stage",
    "fieldtype": "Int",
-   "label": "Last Reminder (days before expiry)",
+   "label": "Last Reminder (days before)",
    "read_only": 1
   },
   {
@@ -382,7 +382,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-15 14:30:00.000000",
+ "modified": "2026-12-15 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Employee Training Matrix Item",

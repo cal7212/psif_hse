@@ -7,6 +7,7 @@
   "reason_type",
   "reference_doctype",
   "reference_name",
+  "corrective_action",
   "column_break_a",
   "effective_date",
   "due_date",
@@ -40,6 +41,14 @@
    "fieldtype": "Dynamic Link",
    "label": "Reference",
    "options": "reference_doctype"
+  },
+  {
+   "fieldname": "corrective_action",
+   "fieldtype": "Data",
+   "label": "Corrective Action Row",
+   "read_only": 1,
+   "hidden": 1,
+   "description": "The Training action on the source report that this retraining completes."
   },
   {
    "fieldname": "column_break_a",
@@ -114,7 +123,7 @@
   }
  ],
  "links": [],
- "modified": "2026-10-19 12:00:00.000000",
+ "modified": "2026-12-15 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Training Matrix",
  "name": "Retraining Assignment",

@@ -29,9 +29,11 @@ from frappe.utils import (
 from hse.hse.assignments import assign
 from hse.hse.email_settings import email_enabled
 from hse.training_matrix import status as st
+from hse.training_matrix.matrix import retraining_open
 from hse.training_matrix.skills import manager_users
 
 MATRIX = "Employee Training Matrix"
+ASSIGNMENT = "Retraining Assignment"
 ITEM = "Employee Training Matrix Item"
 DEFAULT_ROLE = "HR Manager"
 TRAINING_COORDINATOR = "Training Coordinator"
@@ -95,28 +97,62 @@ def overdue_rows() -> list[frappe._dict]:
 			"overdue_since",
 			"manager_notified_on",
 			"escalated_on",
+			"completed_on",
+			"retrain_from",
+			"retraining_assignment",
 		],
 		order_by="parent asc, training_requirement asc",
 	)
+
+
+def overdue_groups(rows) -> dict[tuple[str, str], list]:
+	"""{(doctype, name): rows} for ToDos. Overdue retraining is grouped on its Retraining
+	Assignment, so a company-wide retraining gives each manager one ToDo, not one per person;
+	other overdue courses are grouped on the employee's matrix."""
+	groups: dict[tuple[str, str], list] = {}
+	for r in rows:
+		if r.get("retraining_assignment") and retraining_open(r):
+			key = (ASSIGNMENT, r.retraining_assignment)
+		else:
+			key = (MATRIX, r.parent)
+		groups.setdefault(key, []).append(r)
+	return groups
+
+
+def _names(rows) -> str:
+	return ", ".join(sorted({r.employee_name or r.parent for r in rows}))
 
 
 def process_overdue(on_date=None) -> None:
 	"""Daily, after the matrix refresh: manager ToDos for newly overdue courses, then escalation."""
 	on_date = getdate(on_date or today())
 	rows = overdue_rows()
-	by_matrix: dict[str, list] = {}
-	for r in rows:
-		if not r.manager_notified_on:
-			by_matrix.setdefault(r.parent, []).append(r)
-	for matrix, items in by_matrix.items():
-		_assign(
-			manager_users(matrix),
-			MATRIX,
-			matrix,
-			_("{0} has overdue training: {1}. Arrange it now (TRN-700 §4.9).").format(
-				items[0].employee_name, ", ".join(r.training_requirement for r in items)
-			),
-		)
+	for (doctype, name), items in overdue_groups([r for r in rows if not r.manager_notified_on]).items():
+		if doctype == MATRIX:
+			_assign(
+				manager_users(name),
+				MATRIX,
+				name,
+				_("{0} has overdue training: {1}. Arrange it now (TRN-700 §4.9).").format(
+					items[0].employee_name, ", ".join(r.training_requirement for r in items)
+				),
+			)
+		else:
+			team: dict[str, list] = {}
+			for r in items:
+				for user in manager_users(r.parent):
+					team.setdefault(user, []).append(r)
+			for user, team_rows in team.items():
+				_assign(
+					[user],
+					ASSIGNMENT,
+					name,
+					_("Retraining {0} is overdue for {1}: {2}. Arrange it now (TRN-700 §4.10).").format(
+						name,
+						_names(team_rows),
+						", ".join(sorted({r.training_requirement for r in team_rows})),
+					),
+				)
 		for r in items:
 			frappe.db.set_value(ITEM, r.name, "manager_notified_on", on_date, update_modified=False)
 
@@ -138,15 +174,12 @@ def process_overdue(on_date=None) -> None:
 					due, on_date, _("These required courses are still overdue after {0} days.").format(days)
 				),
 			)
-		for matrix in sorted({r.parent for r in due}):
-			_assign(
-				recipients,
-				MATRIX,
-				matrix,
-				_("Training overdue more than {0} days for {1}: escalated (TRN-700 §4.9).").format(
-					days, next(r.employee_name for r in due if r.parent == matrix)
-				),
-			)
+		for (doctype, name), items in overdue_groups(due).items():
+			if doctype == MATRIX:
+				description = _("Training overdue more than {0} days for {1}: escalated (TRN-700 §4.9).")
+			else:
+				description = _("Retraining overdue more than {0} days for {1}: escalated (TRN-700 §4.10).")
+			_assign(recipients, doctype, name, description.format(days, _names(items)))
 	for r in due:
 		frappe.db.set_value(ITEM, r.name, "escalated_on", on_date, update_modified=False)
 

@@ -76,3 +76,57 @@ class UnitTestExpiryReminders(UnitTestCase):
 		grouped = by_department(rows)
 		self.assertEqual([r.employee_name for r in grouped["Shop"]], ["A", "B"])
 		self.assertEqual(len(grouped["No Department"]), 1)
+
+
+class UnitTestRetrainingReminders(UnitTestCase):
+	def test_one_time_retraining_counts_as_done(self):
+		# a one-time course has no next due date once retrained
+		row = frappe._dict(
+			due_date=None, expiry_reminder_for="2027-01-01", completed_on="2027-01-03", retrain_from=None
+		)
+		self.assertTrue(renewed(row, TODAY))
+
+	def test_still_open_retraining_is_not_done(self):
+		row = frappe._dict(
+			due_date="2027-01-10",
+			expiry_reminder_for="2026-12-30",
+			completed_on="2026-06-01",
+			retrain_from="2026-12-20",
+		)
+		self.assertFalse(renewed(row, TODAY))
+
+	def test_never_completed_has_nothing_to_reopen(self):
+		self.assertTrue(reopened(frappe._dict(completed_on=None, lms_reset_on=None)))
+
+	def test_retraining_points(self):
+		points = parse_thresholds("7, 3")
+		self.assertIsNone(reminder_stage(8, points, None, None, TODAY))
+		self.assertEqual(reminder_stage(7, points, None, None, TODAY), 7)
+		self.assertEqual(reminder_stage(3, points, 7, "2026-12-31", TODAY), 3)
+		self.assertEqual(reminder_stage(-1, points, 3, "2026-12-28", TODAY), 3)  # weekly once overdue
+
+
+class UnitTestOverdueGroups(UnitTestCase):
+	def test_retraining_grouped_on_the_assignment(self):
+		from hse.training_matrix.notifications import overdue_groups
+
+		rows = [
+			frappe._dict(
+				parent="E1", retraining_assignment="RTA-1", retrain_from="2026-12-01", completed_on=None
+			),
+			frappe._dict(
+				parent="E2", retraining_assignment="RTA-1", retrain_from="2026-12-01", completed_on=None
+			),
+			frappe._dict(parent="E3", retraining_assignment=None, retrain_from=None, completed_on=None),
+			# retrained after the effective date: an ordinary overdue refresher, on the matrix
+			frappe._dict(
+				parent="E4",
+				retraining_assignment="RTA-1",
+				retrain_from="2026-12-01",
+				completed_on="2026-12-05",
+			),
+		]
+		groups = overdue_groups(rows)
+		self.assertEqual(len(groups[("Retraining Assignment", "RTA-1")]), 2)
+		self.assertIn(("Employee Training Matrix", "E3"), groups)
+		self.assertIn(("Employee Training Matrix", "E4"), groups)

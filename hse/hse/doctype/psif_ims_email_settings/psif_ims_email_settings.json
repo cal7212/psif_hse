@@ -15,8 +15,13 @@
   "certificate_reminder_email",
   "expiry_reminder_email",
   "expiry_leadership_email",
+  "retraining_reminder_email",
   "section_all",
   "assignment_emails",
+  "section_actions",
+  "action_reminder_email",
+  "column_break_actions",
+  "action_reminder_days",
   "section_snapshot",
   "snapshot_note"
  ],
@@ -88,6 +93,13 @@
    "description": "Mondays: training expiring soon or expired, by department, to the leadership recipients in Training Matrix Settings."
   },
   {
+   "fieldname": "retraining_reminder_email",
+   "fieldtype": "Check",
+   "label": "Retraining Reminder",
+   "default": "1",
+   "description": "To employees with open retraining before its due date (Training Matrix Settings → Retraining Remind At), then weekly once overdue with their manager copied."
+  },
+  {
    "fieldname": "section_all",
    "fieldtype": "Section Break",
    "label": "All Modules"
@@ -98,6 +110,30 @@
    "label": "ToDo Assignment Emails",
    "default": "1",
    "description": "The bell notification and email when PSIF IMS assigns someone a ToDo (overdue training, training requests, skills ready for authorization, failed evaluations, housekeeping findings). When off, the ToDo is still assigned. Assignments made by hand in the desk are not affected; each person's Notification Settings still apply when on."
+  },
+  {
+   "fieldname": "section_actions",
+   "fieldtype": "Section Break",
+   "label": "Corrective Actions",
+   "description": "Actions on Injury_Illness Reports and Nonconformance Reports (CAPA and SCAR / SPAR) with an Assigned To user. The user gets a ToDo when assigned (ToDo Assignment Emails above)."
+  },
+  {
+   "fieldname": "action_reminder_email",
+   "fieldtype": "Check",
+   "label": "Corrective Action Reminder",
+   "default": "1",
+   "description": "To the Assigned To user at each Remind At point before the due date, then weekly once overdue. The first overdue reminder copies the Safety Manager (incidents) or Quality Manager (NCRs)."
+  },
+  {
+   "fieldname": "column_break_actions",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "action_reminder_days",
+   "fieldtype": "Data",
+   "label": "Remind At (days before due)",
+   "default": "7, 3",
+   "description": "Comma-separated, e.g. 7, 3."
   },
   {
    "fieldname": "section_snapshot",
@@ -113,7 +149,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 14:30:00.000000",
+ "modified": "2026-12-15 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "PSIF IMS Email Settings",
