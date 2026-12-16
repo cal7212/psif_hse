@@ -8,6 +8,7 @@ from frappe.utils import now_datetime
 
 from hse.training_matrix import status as st
 from hse.training_matrix.evidence import acknowledgment_required, recalculate
+from hse.training_matrix.lookups import matrix_name
 
 SHOWN = (st.OVERDUE, st.DUE, st.IN_PROGRESS, st.NOT_STARTED, st.COMPLETED, st.CONFIRM)
 
@@ -44,11 +45,8 @@ def pending_acknowledgments(employee: str) -> list[dict]:
 
 
 def my_training_context(employee: str) -> dict:
-	matrix = (
-		frappe.get_doc("Employee Training Matrix", employee)
-		if frappe.db.exists("Employee Training Matrix", employee)
-		else None
-	)
+	name = matrix_name(employee)
+	matrix = frappe.get_doc("Employee Training Matrix", name) if name else None
 	rows = [r for r in (matrix.items if matrix else []) if r.status in SHOWN]
 	order = {s: i for i, s in enumerate(SHOWN)}
 	rows.sort(key=lambda r: (order.get(r.status, 9), str(r.due_date or "9999"), r.training_requirement))

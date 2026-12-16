@@ -11,6 +11,7 @@ from frappe import _
 from frappe.utils import getdate, today
 
 from hse.training_matrix import status as st
+from hse.training_matrix.lookups import matrix_name
 
 ROLE = "Qualified Trainer"
 
@@ -49,7 +50,7 @@ def own_qualification(employee: str) -> dict[str, str]:
 		r.training_requirement: r.qualification
 		for r in frappe.get_all(
 			"Employee Training Matrix Item",
-			filters={"parent": employee, "parenttype": "Employee Training Matrix"},
+			filters={"parent": matrix_name(employee) or employee, "parenttype": "Employee Training Matrix"},
 			fields=["training_requirement", "qualification"],
 		)
 	}

@@ -20,6 +20,7 @@ from frappe.utils import add_days, date_diff, getdate
 
 from hse.training_matrix import status as st
 from hse.training_matrix.evidence import needs_evaluation
+from hse.training_matrix.lookups import matrix_name
 
 ASSIGNMENT = "Retraining Assignment"
 MATRIX = "Employee Training Matrix"
@@ -67,9 +68,10 @@ def latest_assignments(employee: str) -> dict[str, frappe._dict]:
 
 
 def apply_retraining(employee: str) -> None:
-	if not frappe.db.exists(MATRIX, employee):
+	name = matrix_name(employee)
+	if not name:
 		return
-	matrix = frappe.get_doc(MATRIX, employee)
+	matrix = frappe.get_doc(MATRIX, name)
 	latest = latest_assignments(employee)
 	rows = {r.training_requirement: r for r in matrix.items}
 	for course, a in latest.items():
@@ -135,7 +137,7 @@ def absence_courses(employee: str) -> list[str]:
 	"""High-hazard courses and courses verified by a practical evaluation that the employee needs."""
 	rows = frappe.get_all(
 		"Employee Training Matrix Item",
-		filters={"parent": employee, "parenttype": MATRIX, "is_required": 1},
+		filters={"parent": matrix_name(employee) or employee, "parenttype": MATRIX, "is_required": 1},
 		fields=["training_requirement", "high_hazard"],
 	)
 	if not rows:

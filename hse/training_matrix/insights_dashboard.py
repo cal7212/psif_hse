@@ -74,8 +74,9 @@ LEFT JOIN `tabEmployee` emp ON emp.user_id = be.member AND emp.status = 'Active'
 
 MATRIX_JOIN_SQL = """
 LEFT JOIN `tabTraining Requirement` tr ON tr.lms_course = bc.course AND tr.disabled = 0
+LEFT JOIN `tabEmployee Training Matrix` m ON m.employee = emp.name
 LEFT JOIN `tabEmployee Training Matrix Item` i
-  ON i.parent = emp.name
+  ON i.parent = m.name
  AND i.parenttype = 'Employee Training Matrix'
  AND i.training_requirement = tr.name
 """

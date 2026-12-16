@@ -22,6 +22,8 @@ import frappe
 from frappe import _
 from frappe.utils import getdate
 
+from hse.training_matrix.lookups import matrix_name
+
 # Verification methods that need a TRN-704 Competency Evaluation to rate the employee Qualified.
 NEEDS_EVALUATION = {
 	"Practical Demonstration",
@@ -181,9 +183,10 @@ def resolve_fit_tests(tests: list[dict]) -> dict:
 
 def recalculate(employee: str, requirement: str) -> None:
 	"""Update the employee's matrix row for the course from its evidence."""
-	if not frappe.db.exists(MATRIX, employee):
+	name = matrix_name(employee)
+	if not name:
 		return
-	matrix = frappe.get_doc(MATRIX, employee)
+	matrix = frappe.get_doc(MATRIX, name)
 	row = next((r for r in matrix.items if r.training_requirement == requirement), None)
 	if not row:
 		return

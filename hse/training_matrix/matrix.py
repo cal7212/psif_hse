@@ -17,6 +17,7 @@ from frappe.utils import getdate, now_datetime, today
 
 from hse.training_matrix import skills as sk
 from hse.training_matrix import status as st
+from hse.training_matrix.lookups import matrix_name
 
 MATRIX = "Employee Training Matrix"
 ITEM = "Employee Training Matrix Item"
@@ -187,8 +188,9 @@ def sync_matrix(employee: str, on_date=None):
 	if not emp:
 		return None
 	on_date = getdate(on_date or today())
-	if frappe.db.exists(MATRIX, employee):
-		matrix = frappe.get_doc(MATRIX, employee)
+	existing = matrix_name(employee)
+	if existing:
+		matrix = frappe.get_doc(MATRIX, existing)
 	else:
 		if emp.status != "Active":
 			return None

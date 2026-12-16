@@ -22,6 +22,7 @@ from frappe.utils import flt, getdate, now_datetime, today
 
 from hse.training_matrix import status as st
 from hse.training_matrix.evidence import QUIZ_METHODS, QUIZ_PASS_MARK
+from hse.training_matrix.lookups import matrix_name
 
 COMPLETE = 100
 SIDEBAR_ROUTE = "my-training"
@@ -147,7 +148,7 @@ def passes(scores: dict[str, tuple[float, float]], verification: str | None) -> 
 
 def complete_course(member: str, course: str, enrollment: str) -> list[str]:
 	employee = employee_for_user(member)
-	if not employee or not frappe.db.exists("Employee Training Matrix", employee):
+	if not matrix_name(employee):
 		return []
 	created, scores_since = [], {}
 	for req in requirements_for_course(course):
@@ -167,7 +168,11 @@ def reopened_on(employee: str, requirement: str):
 	"""When the course was last reopened for a refresher, if that was after the last completion."""
 	row = frappe.db.get_value(
 		"Employee Training Matrix Item",
-		{"parent": employee, "parenttype": "Employee Training Matrix", "training_requirement": requirement},
+		{
+			"parent": matrix_name(employee) or employee,
+			"parenttype": "Employee Training Matrix",
+			"training_requirement": requirement,
+		},
 		["lms_reset_on", "completed_on"],
 		as_dict=True,
 	)
@@ -182,7 +187,11 @@ def already_recorded(employee: str, requirement: str, enrollment: str) -> bool:
 	"""One record per pass through the course: since the course was last reopened for a refresher."""
 	reopened = frappe.db.get_value(
 		"Employee Training Matrix Item",
-		{"parent": employee, "parenttype": "Employee Training Matrix", "training_requirement": requirement},
+		{
+			"parent": matrix_name(employee) or employee,
+			"parenttype": "Employee Training Matrix",
+			"training_requirement": requirement,
+		},
 		"lms_reset_on",
 	)
 	attendee_parents = frappe.get_all(

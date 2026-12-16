@@ -278,6 +278,55 @@ class IntegrationTestEmployeeGroupMapping(IntegrationTestCase):
 		self.assertNotIn("_T-RESP", {r.training_requirement for r in matrix.items})
 
 
+class IntegrationTestLegacyNames(IntegrationTestCase):
+	"""Older matrices and skill maps are not named after the Employee ID (e.g. "4", "13")."""
+
+	def test_records_found_by_employee_not_name(self):
+		from erpnext.setup.doctype.employee.test_employee import make_employee
+
+		from hse.training_matrix.evidence import recalculate
+		from hse.training_matrix.lookups import matrix_name, skill_map_name
+		from hse.training_matrix.skills import sync_hr_skill_map
+
+		make_requirement("_T-ALL", all_employees=1, basis=st.HIRE, days=30)
+		employee = make_employee(
+			"_t_legacy_names@example.com",
+			company=ensure_company(),
+			gender=ensure_gender(),
+			date_of_joining=add_days(today(), -10),
+		)
+		sync_matrix(employee)
+		frappe.rename_doc("Employee Training Matrix", employee, "_T legacy 4", force=True)
+		self.assertEqual(matrix_name(employee), "_T legacy 4")
+
+		# A name change on the Employee reaches the legacy matrix instead of failing as a duplicate.
+		emp = frappe.get_doc("Employee", employee)
+		emp.first_name = "_T Renamed"
+		emp.save()
+		self.assertEqual(frappe.db.count("Employee Training Matrix", {"employee": employee}), 1)
+		self.assertEqual(
+			frappe.db.get_value("Employee Training Matrix", "_T legacy 4", "employee_name"),
+			frappe.db.get_value("Employee", employee, "employee_name"),
+		)
+
+		# Evidence recalculation (Training Record submit) saves the legacy matrix too.
+		recalculate(employee, "_T-ALL")
+		self.assertEqual(frappe.db.count("Employee Training Matrix", {"employee": employee}), 1)
+
+		if not frappe.db.exists("DocType", "Employee Skill Map"):
+			return
+		frappe.get_doc({"doctype": "Employee Skill Map", "employee": employee}).insert(
+			ignore_permissions=True
+		)
+		legacy_map = frappe.db.get_value("Employee Skill Map", {"employee": employee}, "name")
+		if legacy_map == employee:
+			frappe.rename_doc("Employee Skill Map", employee, "_T legacy 13", force=True)
+			legacy_map = "_T legacy 13"
+		self.assertEqual(skill_map_name(employee), legacy_map)
+		sync_hr_skill_map(frappe.get_doc("Employee Training Matrix", "_T legacy 4"))
+		self.assertEqual(frappe.db.count("Employee Skill Map", {"employee": employee}), 1)
+
+
 class IntegrationTestMatrixPermissions(IntegrationTestCase):
 	def make_user(self, email, roles):
 		if not frappe.db.exists("User", email):

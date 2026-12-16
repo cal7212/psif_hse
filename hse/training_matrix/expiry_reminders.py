@@ -46,6 +46,8 @@ DEFAULT_THRESHOLDS = (90, 60, 30)
 DEFAULT_RETRAINING_THRESHOLDS = (7, 3)
 REPEAT_DAYS = 7
 RENEWED_DAYS = 7
+# LMS Courses page on the Enrolled tab: LMS defaults to Published but reads ?tab= on load.
+LMS_ENROLLED = "/lms/courses?tab=enrolled"
 
 
 # ---------------------------------------------------------------- rules (no database; unit tested)
@@ -425,7 +427,10 @@ def _reminder_html(rows, user, courses, progress, info, on_date) -> str:
 				[cells(r) for r in expiring],
 			)
 		)
-	html.append(f'<p><a href="{get_url("/my-training")}">{_("Open My Training")}</a></p>')
+	html.append(
+		f'<p><a href="{get_url(LMS_ENROLLED)}">{_("Open my courses in Learning")}</a>'
+		f' &middot; <a href="{get_url("/my-training")}">{_("Open My Training")}</a></p>'
+	)
 	html.append(
 		'<p style="color:#888;font-size:12px">'
 		+ escape_html(

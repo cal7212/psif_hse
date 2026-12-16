@@ -23,6 +23,7 @@ from frappe import _
 from frappe.utils import get_datetime, getdate
 
 from hse.training_matrix import lms
+from hse.training_matrix.lookups import matrix_name
 from hse.training_matrix.matrix import MANAGE_ROLES
 
 WILL_IMPORT = "Will import"
@@ -64,7 +65,7 @@ def candidates() -> list[dict]:
 		if not employee:
 			continue  # not an active employee: nothing to put on a matrix
 		employee_name = frappe.db.get_value("Employee", employee, "employee_name")
-		has_matrix = bool(frappe.db.exists("Employee Training Matrix", employee))
+		has_matrix = bool(matrix_name(employee))
 		scores = lms.best_scores(cert.member, cert.course)
 		for req in requirements[cert.course]:
 			rows.append(

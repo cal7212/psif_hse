@@ -20,6 +20,7 @@ from frappe.utils import add_months, getdate, today
 
 from hse.training_matrix import skill_status as ss
 from hse.training_matrix import status as st
+from hse.training_matrix.lookups import matrix_name, skill_map_name
 
 SKILL_DEF = "Skill Definition"
 MANAGE_ROLES = ("System Manager", "HR Manager", "Training Coordinator")
@@ -213,9 +214,10 @@ def hrms_ready() -> bool:
 
 def sync_hr_skill_map(matrix) -> None:
 	"""Employee Skill Map: authorized skills at their proficiency, needed skills at zero."""
-	if not hrms_ready() or (
-		not matrix.get("skills") and not frappe.db.exists("Employee Skill Map", matrix.employee)
-	):
+	if not hrms_ready():
+		return
+	existing = skill_map_name(matrix.employee)
+	if not matrix.get("skills") and not existing:
 		return
 	managed = set(frappe.get_all(SKILL_DEF, pluck="name"))
 	proficiency = {d.name: d.proficiency for d in frappe.get_all(SKILL_DEF, fields=["name", "proficiency"])}
@@ -226,8 +228,8 @@ def sync_hr_skill_map(matrix) -> None:
 		elif row.needed_for != "Held" and matrix.active:
 			desired[row.skill] = (0, None)
 
-	if frappe.db.exists("Employee Skill Map", matrix.employee):
-		doc = frappe.get_doc("Employee Skill Map", matrix.employee)
+	if existing:
+		doc = frappe.get_doc("Employee Skill Map", existing)
 	else:
 		if not desired:
 			return
@@ -305,7 +307,7 @@ def set_target_skill(employee: str, skill: str, due_date: str, notes: str | None
 		frappe.throw(_("{0} has no Skill Definition yet.").format(frappe.bold(skill)))
 	from hse.training_matrix.matrix import sync_matrix
 
-	matrix = frappe.get_doc("Employee Training Matrix", employee)
+	matrix = frappe.get_doc("Employee Training Matrix", matrix_name(employee) or employee)
 	row = next((t for t in matrix.target_skills if t.skill == skill), None)
 	if row:
 		row.due_date, row.notes = due_date, notes
@@ -324,7 +326,7 @@ def remove_target_skill(employee: str, skill: str) -> None:
 	_check_manager(employee)
 	from hse.training_matrix.matrix import sync_matrix
 
-	matrix = frappe.get_doc("Employee Training Matrix", employee)
+	matrix = frappe.get_doc("Employee Training Matrix", matrix_name(employee) or employee)
 	matrix.set("target_skills", [t for t in matrix.target_skills if t.skill != skill])
 	matrix.flags.ignore_permissions = True
 	matrix.save()
@@ -369,7 +371,7 @@ def set_applicability(
 	_check_manager(employee)
 	if applicability not in (st.APPLIES, st.DOES_NOT_APPLY):
 		frappe.throw(_("Applicability must be Applies or Not Applicable."))
-	matrix = frappe.get_doc("Employee Training Matrix", employee)
+	matrix = frappe.get_doc("Employee Training Matrix", matrix_name(employee) or employee)
 	row = next((r for r in matrix.items if r.training_requirement == training_requirement), None)
 	if not row or row.requirement_code != st.CONDITIONAL:
 		frappe.throw(_("{0} is not a conditional course on this matrix.").format(training_requirement))

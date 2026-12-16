@@ -16,6 +16,7 @@ from frappe.model.document import Document
 from frappe.utils import add_months, getdate, today
 
 from hse.training_matrix.evidence import recalculate_fit_test_courses
+from hse.training_matrix.lookups import matrix_name
 from hse.training_matrix.setup.respirator import TESTER_SKILL
 from hse.training_matrix.skill_status import AUTHORIZED
 
@@ -147,7 +148,7 @@ def tester_is_qualified(employee: str) -> bool:
 			"Employee Training Matrix Skill",
 			{
 				"parenttype": "Employee Training Matrix",
-				"parent": employee,
+				"parent": matrix_name(employee) or employee,
 				"skill": TESTER_SKILL,
 				"status": AUTHORIZED,
 			},
