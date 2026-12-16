@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import UnitTestCase
 from frappe.utils import getdate
@@ -8,6 +10,7 @@ from frappe.utils import getdate
 from hse.training_matrix.expiry_reminders import (
 	by_department,
 	cycle,
+	expiring_rows,
 	parse_thresholds,
 	reminder_stage,
 	renewed,
@@ -130,3 +133,15 @@ class UnitTestOverdueGroups(UnitTestCase):
 		self.assertEqual(len(groups[("Retraining Assignment", "RTA-1")]), 2)
 		self.assertIn(("Employee Training Matrix", "E3"), groups)
 		self.assertIn(("Employee Training Matrix", "E4"), groups)
+
+
+class UnitTestExpiringRows(UnitTestCase):
+	def test_completed_one_time_course_is_not_expiring(self):
+		# A finished one-time course has no due date; it must never be reminded or reopened.
+		rows = [
+			frappe._dict(name="a", due_date=None, retraining_assignment=None),
+			frappe._dict(name="b", due_date=getdate("2026-11-09"), retraining_assignment=None),
+		]
+		with patch("hse.training_matrix.expiry_reminders.frappe.get_all", return_value=rows) as get_all:
+			self.assertEqual([r.name for r in expiring_rows(TODAY, 90)], ["b"])
+		self.assertIn(["due_date", "is", "set"], get_all.call_args.kwargs["filters"])

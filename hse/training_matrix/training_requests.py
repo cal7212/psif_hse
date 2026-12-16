@@ -172,6 +172,8 @@ def remind_overdue_certificates(on_date=None) -> None:
 		},
 		fields=["name", "employee", "employee_name", "training_title", "certificate_due"],
 	):
+		if not r.certificate_due:
+			continue  # Frappe compares an empty date as the earliest date: no due date, not late
 		user = frappe.db.get_value("Employee", r.employee, "user_id")
 		_notify(
 			[user, *manager_users(r.employee)],

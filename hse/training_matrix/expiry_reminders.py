@@ -168,20 +168,26 @@ def assignments(names) -> dict[str, frappe._dict]:
 
 
 def expiring_rows(on_date, days: int) -> list[frappe._dict]:
-	"""Required, completed training expiring within `days` days or already expired."""
+	"""Required, completed training expiring within `days` days or already expired.
+
+	One-time courses have no due date once done. Frappe compares an empty date as the earliest
+	date, so "due_date <= X" alone picked them up as long expired: they were emailed and their
+	LMS course reopened. Rows without a due date are left out, in the query and here.
+	"""
 	rows = frappe.get_all(
 		ITEM,
-		filters={
-			"parenttype": MATRIX,
-			"active": 1,
-			"is_required": 1,
-			"completed_on": ["is", "set"],
-			"due_date": ["<=", add_days(on_date, days)],
-		},
+		filters=[
+			["parenttype", "=", MATRIX],
+			["active", "=", 1],
+			["is_required", "=", 1],
+			["completed_on", "is", "set"],
+			["due_date", "is", "set"],
+			["due_date", "<=", add_days(on_date, days)],
+		],
 		fields=ROW_FIELDS,
 		order_by="parent asc, due_date asc",
 	)
-	return [r for r in rows if not retraining_open(r)]
+	return [r for r in rows if r.due_date and not retraining_open(r)]
 
 
 def renewed_rows(on_date) -> list[frappe._dict]:
