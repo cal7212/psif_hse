@@ -288,6 +288,7 @@ class IntegrationTestLegacyNames(IntegrationTestCase):
 		from hse.training_matrix.lookups import matrix_name, skill_map_name
 		from hse.training_matrix.skills import sync_hr_skill_map
 
+		MATRIX = "Employee Training Matrix"
 		make_requirement("_T-ALL", all_employees=1, basis=st.HIRE, days=30)
 		employee = make_employee(
 			"_t_legacy_names@example.com",
@@ -296,24 +297,34 @@ class IntegrationTestLegacyNames(IntegrationTestCase):
 			date_of_joining=add_days(today(), -10),
 		)
 		sync_matrix(employee)
-		frappe.rename_doc("Employee Training Matrix", employee, "_T legacy 4", force=True)
+		frappe.rename_doc(MATRIX, employee, "_T legacy 4", force=True)
 		# Renaming a "field:employee" doc also rewrites the employee field; legacy records kept theirs.
-		frappe.db.set_value("Employee Training Matrix", "_T legacy 4", "employee", employee)
+		frappe.db.set_value(MATRIX, "_T legacy 4", "employee", employee)
 		self.assertEqual(matrix_name(employee), "_T legacy 4")
+
+		# Saving a "field:employee" doc whose name differs may rename it back to the Employee ID,
+		# so follow the matrix by either name. What matters: no second matrix, no failed sync.
+		def current():
+			return employee if frappe.db.exists(MATRIX, employee) else "_T legacy 4"
+
+		matrices = frappe.db.count(MATRIX)
 
 		# A name change on the Employee reaches the legacy matrix instead of failing as a duplicate.
 		emp = frappe.get_doc("Employee", employee)
 		emp.first_name = "_T Renamed"
 		emp.save()
-		self.assertEqual(frappe.db.count("Employee Training Matrix", {"employee": employee}), 1)
+		self.assertEqual(frappe.db.count(MATRIX), matrices)
+		self.assertFalse(
+			frappe.db.exists("Error Log", {"method": f"Training Matrix sync failed: {employee}"})
+		)
 		self.assertEqual(
-			frappe.db.get_value("Employee Training Matrix", "_T legacy 4", "employee_name"),
+			frappe.db.get_value(MATRIX, current(), "employee_name"),
 			frappe.db.get_value("Employee", employee, "employee_name"),
 		)
 
 		# Evidence recalculation (Training Record submit) saves the legacy matrix too.
 		recalculate(employee, "_T-ALL")
-		self.assertEqual(frappe.db.count("Employee Training Matrix", {"employee": employee}), 1)
+		self.assertEqual(frappe.db.count(MATRIX), matrices)
 
 		if not frappe.db.exists("DocType", "Employee Skill Map"):
 			return
@@ -326,8 +337,9 @@ class IntegrationTestLegacyNames(IntegrationTestCase):
 			frappe.db.set_value("Employee Skill Map", "_T legacy 13", "employee", employee)
 			legacy_map = "_T legacy 13"
 		self.assertEqual(skill_map_name(employee), legacy_map)
-		sync_hr_skill_map(frappe.get_doc("Employee Training Matrix", "_T legacy 4"))
-		self.assertEqual(frappe.db.count("Employee Skill Map", {"employee": employee}), 1)
+		maps = frappe.db.count("Employee Skill Map")
+		sync_hr_skill_map(frappe.get_doc(MATRIX, current()))  # used to insert a duplicate and fail
+		self.assertEqual(frappe.db.count("Employee Skill Map"), maps)
 
 
 class IntegrationTestMatrixPermissions(IntegrationTestCase):
