@@ -360,3 +360,33 @@ def reopen_course(user: str, course: str, matrix_row: str, on_date) -> None:
 	frappe.db.set_value(
 		"Employee Training Matrix Item", matrix_row, "lms_reset_on", on_date, update_modified=False
 	)
+
+
+# ---------------------------------------------------------------- catch-up
+@frappe.whitelist()
+def resync_lms_completions() -> dict:
+	"""Record every finished LMS course that has no Training Record yet.
+
+	For completions that failed to record (logged as "Training Matrix: LMS sync failed").
+	Safe to run again: complete_course skips courses already recorded for that pass.
+	"""
+	from hse.training_matrix.matrix import MANAGE_ROLES
+
+	frappe.only_for(MANAGE_ROLES)
+	created, failed = [], []
+	for e in frappe.get_all(
+		"LMS Enrollment",
+		filters={"progress": [">=", COMPLETE]},
+		fields=["name", "member", "course"],
+	):
+		if not matrix_name(employee_for_user(e.member)):
+			continue
+		savepoint = "hse_training_lms_resync"
+		frappe.db.savepoint(savepoint)
+		try:
+			created += complete_course(e.member, e.course, e.name)
+		except Exception:
+			frappe.db.rollback(save_point=savepoint)
+			frappe.log_error(title=_("Training Matrix: LMS sync failed"), reference_doctype="LMS Course")
+			failed.append(f"{e.member} / {e.course}")
+	return {"created": created, "failed": failed}

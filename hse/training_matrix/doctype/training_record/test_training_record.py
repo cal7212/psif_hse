@@ -96,6 +96,25 @@ class IntegrationTestTrainingRecord(IntegrationTestCase):
 
 		recalculate(self.trainee, doc.training_requirement)
 
+	def test_lms_record_drops_the_default_trainer(self):
+		# An LMS completion is saved as the learner, and Frappe fills the Trainer link from
+		# their Employee User Permission: the record must not fail as "trainer is an attendee".
+		doc = frappe.get_doc(
+			{
+				"doctype": "Training Record",
+				"training_requirement": "_T-QUIZ",
+				"training_date": today(),
+				"source": "LMS Course",
+				"trainer": self.trainee,
+				"attendees": [{"employee": self.trainee, "score": 90, "acknowledged": 1}],
+			}
+		)
+		doc.insert()
+		self.assertFalse(doc.trainer)
+		# A trainer-led record still may not list its trainer as an attendee.
+		with self.assertRaises(frappe.ValidationError):
+			self.record("_T-QUIZ", trainer=self.trainee)
+
 	def test_quiz_score_sets_result(self):
 		doc = self.record("_T-QUIZ", score=70)
 		self.assertEqual(doc.attendees[0].result, "Fail")

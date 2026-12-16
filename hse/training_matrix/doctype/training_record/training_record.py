@@ -12,6 +12,8 @@ from hse.training_matrix.evidence import QUIZ_METHODS, QUIZ_PASS_MARK, acknowled
 from hse.training_matrix.trainers import check_authorized
 
 TRAINER_LED = {"Classroom", "OJT"}
+# Self-paced sources have no trainer of their own.
+NO_TRAINER = {"LMS Course", "External Certificate"}
 
 
 class TrainingRecord(Document):
@@ -49,6 +51,10 @@ class TrainingRecord(Document):
 	# end: auto-generated types
 
 	def validate(self):
+		if self.source in NO_TRAINER:
+			# Frappe fills Link fields from a user's only Employee User Permission, so a record
+			# saved as the learner (an LMS completion) arrived with the learner as its trainer.
+			self.trainer = self.trainer_name = None
 		if getdate(self.training_date) > getdate(today()):
 			frappe.throw(_("Training Date cannot be in the future."))
 		req = frappe.get_cached_doc("Training Requirement", self.training_requirement)
