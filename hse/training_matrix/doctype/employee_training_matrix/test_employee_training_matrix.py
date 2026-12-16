@@ -297,6 +297,8 @@ class IntegrationTestLegacyNames(IntegrationTestCase):
 		)
 		sync_matrix(employee)
 		frappe.rename_doc("Employee Training Matrix", employee, "_T legacy 4", force=True)
+		# Renaming a "field:employee" doc also rewrites the employee field; legacy records kept theirs.
+		frappe.db.set_value("Employee Training Matrix", "_T legacy 4", "employee", employee)
 		self.assertEqual(matrix_name(employee), "_T legacy 4")
 
 		# A name change on the Employee reaches the legacy matrix instead of failing as a duplicate.
@@ -321,6 +323,7 @@ class IntegrationTestLegacyNames(IntegrationTestCase):
 		legacy_map = frappe.db.get_value("Employee Skill Map", {"employee": employee}, "name")
 		if legacy_map == employee:
 			frappe.rename_doc("Employee Skill Map", employee, "_T legacy 13", force=True)
+			frappe.db.set_value("Employee Skill Map", "_T legacy 13", "employee", employee)
 			legacy_map = "_T legacy 13"
 		self.assertEqual(skill_map_name(employee), legacy_map)
 		sync_hr_skill_map(frappe.get_doc("Employee Training Matrix", "_T legacy 4"))
