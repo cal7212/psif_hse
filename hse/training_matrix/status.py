@@ -103,8 +103,7 @@ def evaluate(row: dict, requirement: dict, hire_date, today, assigned_override=N
 		return _result(NOT_APPLICABLE, _held(row, requirement, today), None, False)
 
 	completed_on = _d(row.get("completed_on"))
-	retrain_from = _d(row.get("retrain_from"))
-	if retrain_from and (not completed_on or completed_on < retrain_from):
+	if retraining_open(row):
 		return _retraining(row, requirement, completed_on, today)
 	if completed_on:
 		due = next_due_date(requirement.get("refresher_frequency"), completed_on, row.get("expires_on"))
@@ -131,14 +130,34 @@ def evaluate(row: dict, requirement: dict, hire_date, today, assigned_override=N
 	return _result(NOT_STARTED, NOT_QUALIFIED, due, True)
 
 
+def retraining_open(row: dict) -> bool:
+	"""An open Retraining Assignment (TRN-700 §4.10): retrain_from is set and no qualifying
+	training (a passing or attended Training Record, or a passing evaluation) has been completed on
+	or after it. Whatever the assignment's reason (annual refresher failure, incident, audit...)."""
+	retrain_from = _d(row.get("retrain_from"))
+	if not retrain_from:
+		return False
+	completed_on = _d(row.get("completed_on"))
+	return not completed_on or completed_on < retrain_from
+
+
+def retraining_overdue_since(row: dict) -> date | None:
+	"""First overdue day of a missed retraining: the day after its due date."""
+	due = _d(row.get("retrain_due")) or _d(row.get("retrain_from"))
+	return getdate(add_days(due, 1)) if due else None
+
+
 def _retraining(row: dict, requirement: dict, completed_on, today) -> dict:
 	"""A Retraining Assignment (TRN-700 §4.10): training before retrain_from no longer counts.
-	Earlier training still holds until the retraining due date, like a refresher."""
+	Earlier training still holds until the retraining due date, like a refresher. The worse of
+	the two wins: a refresher that has already lapsed keeps the row Overdue from its own date."""
 	due = _d(row.get("retrain_due")) or _d(row.get("retrain_from"))
 	held = NOT_QUALIFIED
 	if completed_on:
 		lapses = next_due_date(requirement.get("refresher_frequency"), completed_on, row.get("expires_on"))
-		held = QUALIFIED if not lapses or today <= lapses else NOT_QUALIFIED
+		if lapses and today > lapses:
+			return _result(OVERDUE, NOT_QUALIFIED, min(lapses, due), True)
+		held = QUALIFIED
 	if today > due:
 		return _result(OVERDUE, NOT_QUALIFIED, due, True)
 	return _result(IN_PROGRESS if row.get("in_progress") else DUE, held, due, True)

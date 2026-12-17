@@ -133,3 +133,26 @@ class UnitTestRetrainingStatus(UnitTestCase):
 			"2026-11-02",
 		)
 		self.assertEqual(r["status"], st.COMPLETED)
+
+	def test_retraining_not_yet_due_keeps_a_lapsed_refresher_overdue(self):
+		# worse of the two: the annual refresher lapsed first, so the row stays Overdue from it
+		r = st.evaluate(
+			self.row(completed_on="2025-10-01", retrain_from="2026-11-01", retrain_due="2026-11-30"),
+			ON_ASSIGNMENT,
+			None,
+			"2026-11-10",
+		)
+		self.assertEqual((r["status"], r["qualification"]), (st.OVERDUE, st.NOT_QUALIFIED))
+		self.assertEqual(r["due_date"], getdate("2026-10-01"))
+
+	def test_failed_or_no_new_training_keeps_retraining_open(self):
+		self.assertTrue(st.retraining_open(self.row(completed_on="2026-03-01", retrain_from="2026-10-10")))
+		self.assertTrue(st.retraining_open(self.row(retrain_from="2026-10-10")))
+		self.assertFalse(st.retraining_open(self.row(completed_on="2026-10-10", retrain_from="2026-10-10")))
+		self.assertFalse(st.retraining_open(self.row(completed_on="2026-03-01")))
+
+	def test_retraining_overdue_from_day_after_due(self):
+		self.assertEqual(
+			st.retraining_overdue_since(self.row(retrain_from="2026-11-10", retrain_due="2026-12-10")),
+			getdate("2026-12-11"),
+		)

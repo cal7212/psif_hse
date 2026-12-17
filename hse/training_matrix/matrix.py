@@ -128,6 +128,7 @@ def apply_status(matrix, requirements: dict | None = None, on_date=None):
 	"""Recalculate every row and the summary on an in-memory matrix document."""
 	on_date = getdate(on_date or today())
 	requirements = requirements or requirement_map({r.training_requirement for r in matrix.items})
+	drop_closed_retraining(matrix)
 	for row in matrix.items:
 		req = requirements.get(row.training_requirement) or {}
 		if row.requirement_code != st.CONDITIONAL:
@@ -164,9 +165,39 @@ def track_overdue(row, on_date) -> None:
 	"""Remember when a required course went overdue, for the manager notice and the escalation
 	(TRN-700 §4.9). Cleared as soon as it is no longer overdue."""
 	if row.is_required and row.status == st.OVERDUE:
-		row.overdue_since = row.overdue_since or on_date
+		if not row.overdue_since:
+			row.overdue_since = overdue_start(row, on_date)
 	else:
 		row.update({"overdue_since": None, "manager_notified_on": None, "escalated_on": None})
+
+
+def overdue_start(row, on_date):
+	"""A missed retraining is overdue from the day after its due date; anything else from the
+	refresh that first found it overdue. An earlier overdue_since is never replaced."""
+	if (
+		st.retraining_open(row.as_dict())
+		and row.retrain_due
+		and row.due_date
+		and getdate(row.due_date) == getdate(row.retrain_due)
+	):
+		return min(st.retraining_overdue_since(row.as_dict()), getdate(on_date))
+	return on_date
+
+
+def drop_closed_retraining(matrix) -> None:
+	"""Ignore a Retraining Assignment that is no longer submitted (cancelled or deleted), so the
+	row falls back to the normal rule even if the cancel's own matrix update was missed."""
+	names = {r.retraining_assignment for r in matrix.items if r.retraining_assignment}
+	if not names:
+		return
+	live = set(
+		frappe.get_all(
+			"Retraining Assignment", filters={"name": ["in", list(names)], "docstatus": 1}, pluck="name"
+		)
+	)
+	for row in matrix.items:
+		if row.retraining_assignment and row.retraining_assignment not in live:
+			row.update({"retrain_from": None, "retrain_due": None, "retraining_assignment": None})
 
 
 def update_summary(matrix):
@@ -290,9 +321,7 @@ def _fingerprint(matrix):
 
 
 def retraining_open(row) -> bool:
-	if not row.get("retrain_from"):
-		return False
-	return not row.get("completed_on") or getdate(row.completed_on) < getdate(row.retrain_from)
+	return st.retraining_open(row)
 
 
 def refresh_matrix_status(name: str, on_date=None) -> bool:
