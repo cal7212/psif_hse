@@ -1,0 +1,377 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:document_number",
+ "naming_rule": "By fieldname",
+ "creation": "2026-12-18 12:00:00.000000",
+ "description": "QM-005 Controlled Documents List: each controlled document, its current revision, effective date, owner, location and review date.",
+ "doctype": "DocType",
+ "document_type": "Document",
+ "engine": "InnoDB",
+ "field_order": [
+  "document_section",
+  "document_number",
+  "title",
+  "document_type",
+  "origin",
+  "process_area",
+  "column_break_doc",
+  "status",
+  "process_owner",
+  "process_owner_name",
+  "current_section",
+  "current_revision",
+  "effective_date",
+  "current_document_revision",
+  "column_break_current",
+  "approved_by",
+  "approval_date",
+  "pending_section",
+  "pending_revision",
+  "pending_effective_date",
+  "column_break_pending",
+  "pending_document_revision",
+  "location_section",
+  "file_location",
+  "column_break_location",
+  "link",
+  "review_section",
+  "review_interval_years",
+  "last_review_date",
+  "column_break_review",
+  "next_review_date",
+  "obsolete_section",
+  "obsolete_date",
+  "superseded_by",
+  "column_break_obsolete",
+  "obsolete_reason",
+  "notes_section",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "document_section",
+   "fieldtype": "Section Break",
+   "label": "Document"
+  },
+  {
+   "fieldname": "document_number",
+   "fieldtype": "Data",
+   "label": "Document Number",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "bold": 1,
+   "description": "PSIF numbering convention, e.g. QM-165. Becomes the record name; use Rename to change it.",
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_global_search": 1
+  },
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Select",
+   "label": "Document Type",
+   "options": "Policy\nManual\nProcedure\nWork Instruction\nStandard\nFlowchart\nForm\nTemplate\nLog\nDrawing\nSpecification\nOther",
+   "default": "Procedure",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "origin",
+   "fieldtype": "Select",
+   "label": "Origin",
+   "options": "Internal\nExternal",
+   "default": "Internal",
+   "reqd": 1,
+   "description": "External: customer drawings and specifications, industry standards, supplier and manufacturer documents (QM-005 §4.6)."
+  },
+  {
+   "fieldname": "process_area",
+   "fieldtype": "Select",
+   "label": "Process Area",
+   "options": "\nQuality\nManufacturing\nWarehouse\nSales\nSafety\nTraining\nHR\nCompliance\nTechnical\nOrganization\nOther",
+   "in_standard_filter": 1,
+   "description": "Filled from the number's prefix when left blank (QM, MAN, WH, SAL, SAF, TRN, HR, CMP, TEC, ORG)."
+  },
+  {
+   "fieldname": "column_break_doc",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Not Started\nDraft\nIn Review\nIssued\nObsolete",
+   "default": "Draft",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Issued is set by submitting a Document Revision."
+  },
+  {
+   "fieldname": "process_owner",
+   "fieldtype": "Link",
+   "label": "Process Owner",
+   "options": "User",
+   "in_standard_filter": 1,
+   "description": "Author / owner (QM-005 §2.2). Gets the periodic review ToDo."
+  },
+  {
+   "fieldname": "process_owner_name",
+   "fieldtype": "Data",
+   "label": "Process Owner Name",
+   "fetch_from": "process_owner.full_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "current_section",
+   "fieldtype": "Section Break",
+   "label": "Current Revision"
+  },
+  {
+   "fieldname": "current_revision",
+   "fieldtype": "Data",
+   "label": "Current Revision",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "effective_date",
+   "fieldtype": "Date",
+   "label": "Effective Date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "current_document_revision",
+   "fieldtype": "Link",
+   "label": "Document Revision",
+   "options": "Document Revision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_current",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approval_date",
+   "fieldtype": "Date",
+   "label": "Approval Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pending_section",
+   "fieldtype": "Section Break",
+   "label": "Approved, Not Yet Effective",
+   "depends_on": "eval:doc.pending_document_revision",
+   "description": "Becomes the current revision on its effective date."
+  },
+  {
+   "fieldname": "pending_revision",
+   "fieldtype": "Data",
+   "label": "Pending Revision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pending_effective_date",
+   "fieldtype": "Date",
+   "label": "Pending Effective Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_pending",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pending_document_revision",
+   "fieldtype": "Link",
+   "label": "Pending Document Revision",
+   "options": "Document Revision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "location_section",
+   "fieldtype": "Section Break",
+   "label": "Controlled Copy"
+  },
+  {
+   "fieldname": "file_location",
+   "fieldtype": "Data",
+   "label": "Location",
+   "description": "Where the official controlled version is kept: M: Drive path or approved electronic system (QM-005 §4.3)."
+  },
+  {
+   "fieldname": "column_break_location",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "link",
+   "fieldtype": "Data",
+   "label": "Link",
+   "options": "URL"
+  },
+  {
+   "fieldname": "review_section",
+   "fieldtype": "Section Break",
+   "label": "Periodic Review",
+   "description": "QM-005 §4.8: controlled QMS procedures are reviewed at least every three years."
+  },
+  {
+   "fieldname": "review_interval_years",
+   "fieldtype": "Int",
+   "label": "Review Interval (Years)",
+   "default": "3",
+   "non_negative": 1,
+   "description": "0 for no periodic review."
+  },
+  {
+   "fieldname": "last_review_date",
+   "fieldtype": "Date",
+   "label": "Last Review Date",
+   "description": "A new revision counts as a review."
+  },
+  {
+   "fieldname": "column_break_review",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "next_review_date",
+   "fieldtype": "Date",
+   "label": "Next Review Date",
+   "in_list_view": 0,
+   "in_standard_filter": 0,
+   "description": "Worked out from the effective date or last review and the interval. Set it yourself when there is no interval."
+  },
+  {
+   "fieldname": "obsolete_section",
+   "fieldtype": "Section Break",
+   "label": "Obsolete",
+   "depends_on": "eval:doc.status=='Obsolete'"
+  },
+  {
+   "fieldname": "obsolete_date",
+   "fieldtype": "Date",
+   "label": "Obsolete Date"
+  },
+  {
+   "fieldname": "superseded_by",
+   "fieldtype": "Link",
+   "label": "Superseded By",
+   "options": "Controlled Document"
+  },
+  {
+   "fieldname": "column_break_obsolete",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "obsolete_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason"
+  },
+  {
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Notes",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Text",
+   "label": "Notes"
+  }
+ ],
+ "links": [
+  {
+   "group": "Revisions",
+   "link_doctype": "Document Revision",
+   "link_fieldname": "document_number"
+  },
+  {
+   "group": "Training",
+   "link_doctype": "Training Requirement",
+   "link_fieldname": "document_number"
+  }
+ ],
+ "modified": "2026-12-18 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Document Control",
+ "name": "Controlled Document",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "email": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "share": 1
+  },
+  {
+   "role": "Quality Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "email": 1,
+   "write": 1,
+   "create": 1,
+   "share": 1
+  },
+  {
+   "role": "Safety Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "email": 1,
+   "write": 1,
+   "create": 1,
+   "share": 1
+  },
+  {
+   "role": "Training Coordinator",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "email": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
+   "email": 1
+  },
+  {
+   "role": "Employee",
+   "read": 1,
+   "print": 1
+  }
+ ],
+ "search_fields": "title,current_revision,status",
+ "title_field": "title",
+ "sort_field": "document_number",
+ "sort_order": "ASC",
+ "states": [],
+ "track_changes": 1
+}

@@ -6,6 +6,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import getdate, today
 
+from hse.document_control import register
+from hse.document_control.doctype.controlled_document.controlled_document import OBSOLETE
 from hse.training_matrix.retraining import create_assignment
 
 RETRAIN_NONE, READ_ACK = "No Retraining", "Read & Acknowledge"
@@ -20,22 +22,29 @@ class DocumentRevision(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		from hse.training_matrix.doctype.document_revision_course.document_revision_course import (
+		from hse.document_control.doctype.document_revision_course.document_revision_course import (
 			DocumentRevisionCourse,
 		)
 
 		amended_from: DF.Link | None
+		approval_date: DF.Date | None
+		approved_by: DF.Link | None
 		change_summary: DF.SmallText
 		courses: DF.Table[DocumentRevisionCourse]
-		document_number: DF.Data
+		document_number: DF.Link
+		document_title: DF.Data | None
 		effective_date: DF.Date
 		file_location: DF.Data | None
 		previous_revision: DF.Data | None
+		register_snapshot: DF.Code | None
+		reviewed_by: DF.Link | None
 		revision: DF.Data
 	# end: auto-generated types
 
 	def validate(self):
 		self.document_number = (self.document_number or "").strip()
+		self.revision = (self.revision or "").strip()
+		self.validate_register()
 		if not self.previous_revision and self.courses:
 			self.previous_revision = frappe.db.get_value(
 				"Training Requirement", self.courses[0].training_requirement, "document_revision"
@@ -52,7 +61,67 @@ class DocumentRevision(Document):
 			if row.retraining == READ_ACK and getdate(self.effective_date) > getdate(today()):
 				frappe.throw(_("Read & Acknowledge retraining can be sent once the revision is effective."))
 
+	def validate_register(self):
+		"""The document is on the register and in use, and this revision is new for it."""
+		doc = frappe.db.get_value(
+			"Controlled Document",
+			self.document_number,
+			["status", "current_revision", "pending_revision", "pending_document_revision"],
+			as_dict=True,
+		)
+		if not doc:
+			return  # the Link field reports a document that is not on the register
+		if doc.status == OBSOLETE:
+			frappe.throw(
+				_("{0} is obsolete. Reinstate it on the register before revising it.").format(
+					frappe.bold(self.document_number)
+				)
+			)
+		duplicate = frappe.db.exists(
+			"Document Revision",
+			{
+				"document_number": self.document_number,
+				"revision": self.revision,
+				"docstatus": 1,
+				"name": ["!=", self.name],
+			},
+		)
+		if duplicate or (doc.current_revision and self.revision == doc.current_revision):
+			frappe.throw(
+				_("{0} Rev {1} is already recorded{2}. Enter the new revision.").format(
+					self.document_number,
+					self.revision,
+					f" ({duplicate})" if duplicate else "",
+				),
+				title=_("Duplicate Revision"),
+			)
+		# the register's revision is the one being replaced (courses' revision if it has none)
+		self.previous_revision = doc.current_revision or None
+
+	def before_submit(self):
+		pending = frappe.db.get_value(
+			"Controlled Document",
+			self.document_number,
+			["pending_revision", "pending_document_revision"],
+			as_dict=True,
+		)
+		if pending and pending.pending_document_revision:
+			frappe.throw(
+				_(
+					"{0} Rev {1} is approved and not yet effective ({2}). Cancel it, or submit this one after it takes effect."
+				).format(
+					self.document_number,
+					pending.pending_revision,
+					frappe.bold(pending.pending_document_revision),
+				),
+				title=_("Revision Pending"),
+			)
+		if not self.approved_by:
+			frappe.throw(_("Enter who approved this revision (QM-005 §4.2)."), title=_("Approval Required"))
+		self.approval_date = self.approval_date or today()
+
 	def on_submit(self):
+		register.on_revision_submit(self)
 		for row in self.courses:
 			frappe.db.set_value(
 				"Training Requirement", row.training_requirement, "document_revision", self.revision
@@ -101,7 +170,11 @@ class DocumentRevision(Document):
 		record.submit()
 		return record.name
 
+	def before_cancel(self):
+		register.before_revision_cancel(self)
+
 	def on_cancel(self):
+		register.on_revision_cancel(self)
 		for row in self.courses:
 			for doctype, name in (
 				("Training Record", row.training_record),

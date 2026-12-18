@@ -395,6 +395,9 @@ scheduler_events = {
 		"hse.hse.doctype.risk_assessment.risk_assessment.assign_due_reviews",
 		# QM-400 7.1.5: instruments past their calibration due date are flagged
 		"hse.hse.doctype.measuring_instrument.measuring_instrument.flag_overdue_calibrations",
+		# QM-005 register: approved revisions take effect on their date; periodic review ToDos
+		"hse.document_control.register.apply_due_revisions",
+		"hse.document_control.register.assign_due_reviews",
 	],
 	"cron": {
 		"0 2 1 * *": [

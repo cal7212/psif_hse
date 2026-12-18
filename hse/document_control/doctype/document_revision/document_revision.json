@@ -5,6 +5,7 @@
  "engine": "InnoDB",
  "field_order": [
   "document_number",
+  "document_title",
   "revision",
   "previous_revision",
   "column_break_a",
@@ -12,19 +13,26 @@
   "file_location",
   "section_change",
   "change_summary",
+  "section_approval",
+  "reviewed_by",
+  "column_break_approval",
+  "approved_by",
+  "approval_date",
   "section_courses",
   "courses",
-  "amended_from"
+  "amended_from",
+  "register_snapshot"
  ],
  "fields": [
   {
    "fieldname": "document_number",
-   "fieldtype": "Data",
+   "fieldtype": "Link",
    "label": "Document Number",
    "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "e.g. SAF-0024, or the Safety Manual's number."
+   "description": "From the Controlled Document register (QM-005). Add the document there first.",
+   "options": "Controlled Document"
   },
   {
    "fieldname": "revision",
@@ -49,13 +57,14 @@
    "label": "Effective Date",
    "reqd": 1,
    "default": "Today",
-   "in_list_view": 1
+   "in_list_view": 1,
+   "description": "Becomes the current revision on the register on this date."
   },
   {
    "fieldname": "file_location",
    "fieldtype": "Data",
    "label": "Location on the Secure Share",
-   "description": "Path to the controlled copy. The share stays the master copy."
+   "description": "Path to the controlled copy. Copied to the register when this revision becomes current."
   },
   {
    "fieldname": "section_change",
@@ -90,12 +99,59 @@
    "print_hide": 1,
    "read_only": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "document_title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "fetch_from": "document_number.title",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_approval",
+   "fieldtype": "Section Break",
+   "label": "Review and Approval",
+   "description": "QM-005 §4.2: reviewed and approved by Management or an authorized designee before release."
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Independent Reviewer",
+   "options": "User"
+  },
+  {
+   "fieldname": "column_break_approval",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "in_list_view": 0,
+   "description": "Required to submit."
+  },
+  {
+   "fieldname": "approval_date",
+   "fieldtype": "Date",
+   "label": "Approval Date",
+   "description": "Today if left blank."
+  },
+  {
+   "fieldname": "register_snapshot",
+   "fieldtype": "Code",
+   "label": "Register Before This Revision",
+   "options": "JSON",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "print_hide": 1
   }
  ],
  "links": [],
- "modified": "2026-10-19 12:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
- "module": "Training Matrix",
+ "module": "Document Control",
  "name": "Document Revision",
  "owner": "Administrator",
  "permissions": [
@@ -174,5 +230,5 @@
  "is_submittable": 1,
  "track_changes": 1,
  "title_field": "document_number",
- "search_fields": "document_number,revision"
+ "search_fields": "document_number,document_title,revision"
 }

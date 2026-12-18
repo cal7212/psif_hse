@@ -5,7 +5,7 @@ frappe.ui.form.on("Document Revision", {
 	document_number(frm) {
 		if (!frm.doc.document_number || frm.doc.docstatus) return;
 		frappe
-			.call("hse.training_matrix.doctype.document_revision.document_revision.get_courses", {
+			.call("hse.document_control.doctype.document_revision.document_revision.get_courses", {
 				document_number: frm.doc.document_number,
 			})
 			.then(({ message }) => {

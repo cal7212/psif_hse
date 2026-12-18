@@ -226,7 +226,7 @@ def get_employees(basis: str, value: str | None = None, courses: str | list | No
 			distinct=True,
 		)
 	elif basis == "Trained on the Courses":
-		from hse.training_matrix.doctype.document_revision.document_revision import trained_employees
+		from hse.document_control.doctype.document_revision.document_revision import trained_employees
 
 		courses = json.loads(courses) if isinstance(courses, str) else (courses or [])
 		if not courses:

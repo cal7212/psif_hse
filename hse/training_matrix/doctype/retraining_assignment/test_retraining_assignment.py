@@ -55,6 +55,9 @@ class IntegrationTestRetrainingAssignment(IntegrationTestCase):
 				document_number="_T-DOC-1" if course == "_T-RT-HAZCOM" else course,
 				**extra,
 			)
+		ensure(
+			"Controlled Document", "_T-DOC-1", document_number="_T-DOC-1", title="Retraining test document"
+		)
 		cls.employee = make_employee(
 			"_t_retrain@example.com",
 			company=ensure_company(),
@@ -101,6 +104,7 @@ class IntegrationTestRetrainingAssignment(IntegrationTestCase):
 				"revision": "2",
 				"effective_date": today(),
 				"change_summary": "Updated labels section",
+				"approved_by": "Administrator",
 				"courses": [
 					{
 						"training_requirement": "_T-RT-HAZCOM",

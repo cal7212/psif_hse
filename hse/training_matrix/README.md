@@ -245,9 +245,10 @@ courses: the course shows Due (earlier training still holds) until the due date,
 
 ### Document Revision (QM-005)
 
-The controlled documents stay on the secure share. When one is released, the document owner
-records a **Document Revision**: number, new revision, effective date, change summary and its
-location on the share. The courses trained on it are listed automatically; for each, the owner
+Document Revision now lives in the Document Control module (see `hse/document_control/README.md`)
+and is picked from the **Controlled Document** register. When a document is released, the owner
+records a **Document Revision**: number, new revision, effective date, change summary, approval and
+its location. The courses trained on it are listed automatically; for each, the owner
 chooses No Retraining, Read & Acknowledge or Instructor-led, with a due date. On submit the course
 revision is updated, and everyone trained on the course gets a Retraining Assignment. For
 Read & Acknowledge, a training record is also created and each employee acknowledges it on My
