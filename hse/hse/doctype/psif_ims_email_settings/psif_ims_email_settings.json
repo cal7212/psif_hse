@@ -1,25 +1,35 @@
 {
  "actions": [],
  "creation": "2026-11-21 12:00:00.000000",
- "description": "Switch each automatic PSIF IMS email on or off.",
+ "description": "Switch each automatic PSIF IMS email on or off, and pick the Email Account it is sent from.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "section_training",
   "escalation_email",
+  "escalation_email_account",
   "acknowledgment_email",
+  "acknowledgment_email_account",
   "retraining_email",
+  "retraining_email_account",
   "column_break_training",
   "monthly_email",
+  "monthly_email_account",
   "request_decision_email",
+  "request_decision_email_account",
   "certificate_reminder_email",
+  "certificate_reminder_email_account",
   "expiry_reminder_email",
+  "expiry_reminder_email_account",
   "expiry_leadership_email",
+  "expiry_leadership_email_account",
   "retraining_reminder_email",
+  "retraining_reminder_email_account",
   "section_all",
   "assignment_emails",
   "section_actions",
   "action_reminder_email",
+  "action_reminder_email_account",
   "column_break_actions",
   "action_reminder_days",
   "section_snapshot",
@@ -30,7 +40,7 @@
    "fieldname": "section_training",
    "fieldtype": "Section Break",
    "label": "Training Matrix",
-   "description": "Untick an email to stop it going out. Records, statuses and ToDos carry on as normal; only the email is skipped. Recipients and timing are set in Training Matrix Settings."
+   "description": "Untick an email to stop it going out. Records, statuses and ToDos carry on as normal; only the email is skipped. Recipients and timing are set in Training Matrix Settings. Send From picks the Email Account an email goes out from; leave it blank to use the default outgoing account."
   },
   {
    "fieldname": "escalation_email",
@@ -40,6 +50,14 @@
    "description": "To the escalation recipients when a course is still overdue after Escalate After days. When off, the escalation ToDo is still assigned and the course is marked escalated, so it is not emailed later."
   },
   {
+   "fieldname": "escalation_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.escalation_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
    "fieldname": "acknowledgment_email",
    "fieldtype": "Check",
    "label": "Training Acknowledgment Request",
@@ -47,11 +65,27 @@
    "description": "To attendees when a Training Record is submitted. When off, the training still waits for their acknowledgment in My Training."
   },
   {
+   "fieldname": "acknowledgment_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.acknowledgment_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
    "fieldname": "retraining_email",
    "fieldtype": "Check",
    "label": "Retraining Required",
    "default": "1",
    "description": "To the employees on a submitted Retraining Assignment."
+  },
+  {
+   "fieldname": "retraining_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.retraining_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
   },
   {
    "fieldname": "column_break_training",
@@ -65,11 +99,27 @@
    "description": "First Monday of the month: each manager's team report and the company-wide report."
   },
   {
+   "fieldname": "monthly_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.monthly_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
    "fieldname": "request_decision_email",
    "fieldtype": "Check",
    "label": "Training Request Decision",
    "default": "1",
    "description": "To the employee when their manager approves or rejects a Training Request."
+  },
+  {
+   "fieldname": "request_decision_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.request_decision_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
   },
   {
    "fieldname": "certificate_reminder_email",
@@ -79,11 +129,27 @@
    "description": "To the employee and manager when an external training certificate is late. When off, no reminder is recorded, so turning it back on reminds once for each certificate still late."
   },
   {
+   "fieldname": "certificate_reminder_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.certificate_reminder_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
    "fieldname": "expiry_reminder_email",
    "fieldtype": "Check",
    "label": "Training Expiry Reminder",
    "default": "1",
    "description": "To the employee before required training expires (Training Matrix Settings → Remind At), then weekly. When off, the LMS course is still reopened and the reminder is recorded as sent."
+  },
+  {
+   "fieldname": "expiry_reminder_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.expiry_reminder_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
   },
   {
    "fieldname": "expiry_leadership_email",
@@ -93,11 +159,27 @@
    "description": "Mondays: training expiring soon or expired, by department, to the leadership recipients in Training Matrix Settings."
   },
   {
+   "fieldname": "expiry_leadership_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.expiry_leadership_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
+  },
+  {
    "fieldname": "retraining_reminder_email",
    "fieldtype": "Check",
    "label": "Retraining Reminder",
    "default": "1",
-   "description": "To employees with open retraining before its due date (Training Matrix Settings → Retraining Remind At), then weekly once overdue with their manager copied."
+   "description": "To employees with open retraining before its due date (Training Matrix Settings → Retraining Remind At), then weekly once overdue with their manager copied. An employee with both expiring training and open retraining gets one email, sent from the Training Expiry Reminder account."
+  },
+  {
+   "fieldname": "retraining_reminder_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.retraining_reminder_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
   },
   {
    "fieldname": "section_all",
@@ -109,13 +191,13 @@
    "fieldtype": "Check",
    "label": "ToDo Assignment Emails",
    "default": "1",
-   "description": "The bell notification and email when PSIF IMS assigns someone a ToDo (overdue training, training requests, skills ready for authorization, failed evaluations, housekeeping findings). When off, the ToDo is still assigned. Assignments made by hand in the desk are not affected; each person's Notification Settings still apply when on."
+   "description": "The bell notification and email when PSIF IMS assigns someone a ToDo (overdue training, training requests, skills ready for authorization, failed evaluations, housekeeping findings). When off, the ToDo is still assigned. Assignments made by hand in the desk are not affected; each person's Notification Settings still apply when on. These always go from the default outgoing account (Frappe sends them), so there is no Send From."
   },
   {
    "fieldname": "section_actions",
    "fieldtype": "Section Break",
    "label": "Corrective Actions",
-   "description": "Actions on Injury_Illness Reports and Nonconformance Reports (CAPA and SCAR / SPAR) with an Assigned To user. The user gets a ToDo when assigned (ToDo Assignment Emails above)."
+   "description": "Actions on Injury_Illness Reports and Nonconformance Reports (CAPA and SCAR / SPAR) with an Assigned To user. The user gets a ToDo when assigned (ToDo Assignment Emails above). Send From works as in Training Matrix above."
   },
   {
    "fieldname": "action_reminder_email",
@@ -123,6 +205,14 @@
    "label": "Corrective Action Reminder",
    "default": "1",
    "description": "To the Assigned To user at each Remind At point before the due date, then weekly once overdue. The first overdue reminder copies the Safety Manager (incidents) or Quality Manager (NCRs)."
+  },
+  {
+   "fieldname": "action_reminder_email_account",
+   "fieldtype": "Link",
+   "label": "Send From",
+   "options": "Email Account",
+   "depends_on": "eval:doc.action_reminder_email",
+   "link_filters": "[[\"Email Account\",\"enable_outgoing\",\"=\",1]]"
   },
   {
    "fieldname": "column_break_actions",
@@ -149,7 +239,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 15:00:00.000000",
+ "modified": "2026-12-19 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "PSIF IMS Email Settings",

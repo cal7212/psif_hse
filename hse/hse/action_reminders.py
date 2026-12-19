@@ -25,7 +25,7 @@ from frappe import _
 from frappe.utils import date_diff, escape_html, get_url_to_form, getdate, today
 
 from hse.hse.assignments import assign
-from hse.hse.email_settings import email_enabled
+from hse.hse.email_settings import email_enabled, email_sender
 from hse.training_matrix.expiry_reminders import parse_thresholds, reminder_stage
 
 ACTION = "Incident Corrective Action"
@@ -216,6 +216,7 @@ def send_action_reminders(on_date=None) -> dict:
 		return {"emails": 0, "rows": 0}
 	info = users_info(due_by_user)
 	send = email_enabled("action_reminder_email")
+	sender = email_sender("action_reminder_email")
 	emails = rows_done = 0
 	for user, items in due_by_user.items():
 		person = info.get(user)
@@ -223,6 +224,7 @@ def send_action_reminders(on_date=None) -> dict:
 			escalate = {r.parenttype for r in items if r.first_overdue}
 			cc = sorted({u for d in escalate for u in overdue_recipients(d)} - {user})
 			frappe.sendmail(
+				sender=sender,
 				recipients=[user],
 				cc=cc,
 				subject=_subject(items, on_date),

@@ -12,7 +12,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, get_url, getdate, today
 
-from hse.hse.email_settings import email_enabled
+from hse.hse.email_settings import email_enabled, email_sender
 from hse.training_matrix.notifications import _assign, settings, users_with_roles
 from hse.training_matrix.skills import is_manager_of, manager_users
 
@@ -33,10 +33,11 @@ def own_employee() -> str | None:
 	return frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
 
 
-def _notify(users, subject, message, request):
+def _notify(users, subject, message, request, switch):
 	users = [u for u in users if u]
 	if users:
 		frappe.sendmail(
+			sender=email_sender(switch),
 			recipients=users,
 			subject=subject,
 			message=message,
@@ -117,6 +118,7 @@ def decide_training_request(name: str, decision: str, notes: str | None = None) 
 				get_url("/my-training"),
 			),
 			doc.name,
+			"request_decision_email",
 		)
 	if decision == "Approved":
 		_assign(
@@ -186,6 +188,7 @@ def remind_overdue_certificates(on_date=None) -> None:
 				frappe.format(r.certificate_due, "Date"),
 			),
 			r.name,
+			"certificate_reminder_email",
 		)
 		frappe.db.set_value(REQUEST, r.name, "certificate_reminded_on", on_date, update_modified=False)
 

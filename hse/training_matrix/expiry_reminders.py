@@ -29,7 +29,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, date_diff, escape_html, flt, get_url, getdate, today
 
-from hse.hse.email_settings import email_enabled
+from hse.hse.email_settings import email_enabled, email_sender
 from hse.training_matrix import lms
 from hse.training_matrix.matrix import MANAGE_ROLES, retraining_open
 from hse.training_matrix.notifications import (
@@ -287,7 +287,12 @@ def send_reminders(on_date=None) -> dict:
 				r for r in emailed if is_retraining(r) and date_diff(r.due_date, on_date) < 0
 			]
 			cc = [u for u in manager_users_only(employee) if u != person.email] if overdue_retraining else []
+			# one email per person: from the expiry account if it has any expiry rows
+			only_retraining = all(is_retraining(r) for r in emailed)
 			frappe.sendmail(
+				sender=email_sender(
+					"retraining_reminder_email" if only_retraining else "expiry_reminder_email"
+				),
 				recipients=[person.email],
 				cc=cc,
 				subject=_subject(emailed, on_date),
@@ -509,6 +514,7 @@ def send_leadership_summary(on_date=None) -> bool:
 	expired = sum(1 for r in rows if getdate(r.due_date) < on_date)
 	late = sum(1 for r in retraining if getdate(r.due_date) < on_date)
 	frappe.sendmail(
+		sender=email_sender("expiry_leadership_email"),
 		recipients=recipients,
 		subject=_(
 			"Training and actions: {0} expiring, {1} expired, {2} retraining open ({3} late), {4} actions overdue"

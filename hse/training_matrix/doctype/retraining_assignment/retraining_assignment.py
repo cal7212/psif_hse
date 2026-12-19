@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_url, getdate
 
-from hse.hse.email_settings import email_enabled
+from hse.hse.email_settings import email_enabled, email_sender
 from hse.training_matrix.retraining import (
 	apply_to,
 	can_assign,
@@ -98,6 +98,7 @@ class RetrainingAssignment(Document):
 			return
 		courses = ", ".join(f"{c.training_requirement} {c.course_title or ''}".strip() for c in self.courses)
 		frappe.sendmail(
+			sender=email_sender("retraining_email"),
 			recipients=users,
 			subject=_("Retraining required: {0}").format(courses),
 			message=_(

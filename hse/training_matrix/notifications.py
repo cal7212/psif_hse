@@ -27,7 +27,7 @@ from frappe.utils import (
 )
 
 from hse.hse.assignments import assign
-from hse.hse.email_settings import email_enabled
+from hse.hse.email_settings import email_enabled, email_sender
 from hse.training_matrix import status as st
 from hse.training_matrix.matrix import retraining_open
 from hse.training_matrix.skills import manager_users
@@ -168,6 +168,7 @@ def process_overdue(on_date=None) -> None:
 	if recipients:
 		if email_enabled("escalation_email"):
 			frappe.sendmail(
+				sender=email_sender("escalation_email"),
 				recipients=recipients,
 				subject=_("Training overdue {0}+ days: {1} item(s)").format(days, len(due)),
 				message=_overdue_table(
@@ -275,9 +276,11 @@ def send_monthly_report(on_date=None) -> None:
 	for m in matrices:
 		for user in manager_users_only(m.name):
 			managers.setdefault(user, []).append(m)
+	sender = email_sender("monthly_email")
 	for user, team in managers.items():
 		names = {m.name for m in team}
 		frappe.sendmail(
+			sender=sender,
 			recipients=[user],
 			subject=_("Team training status for {0}").format(period),
 			message=_team_report(team, [r for r in open_rows if r.parent in names], completed, period),
@@ -286,6 +289,7 @@ def send_monthly_report(on_date=None) -> None:
 	recipients = report_recipients()
 	if recipients:
 		frappe.sendmail(
+			sender=sender,
 			recipients=recipients,
 			subject=_("Company training status for {0}").format(period),
 			message=_company_report(matrices, open_rows, completed, period, on_date),
