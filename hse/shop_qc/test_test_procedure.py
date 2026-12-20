@@ -215,6 +215,29 @@ class UnitTestTestProcedure(UnitTestCase):
 		field = next(f for f in stage_json["fields"] if f["fieldname"] == "tester_skill")
 		self.assertEqual(field["options"], "Skill Definition")
 
+	def test_accumulator_procedure_from_the_accumulators_table(self):
+		unit = make_unit()
+		unit.accumulators[0].update(bom_item="30", rated_psi=3000, has_dump_valve=1)
+		steps = build_steps(unit)
+		rating = step(steps, "Accumulators: Rating Verified")
+		self.assertEqual(rating["setpoint"], "Rated 3,000 psi; relief 3,000 psi")
+		precharge = step(steps, "Accumulators: Actual Pre-Charge")
+		charge = step(steps, "Accumulators: Charged, No Leaks")
+		dump = step(steps, "Accumulators: Dump Valve Discharges")
+		rotation = step(steps, "PMG Test: Rotation Correct")
+		# Rating and pre-charge before anything runs; charge and dump once the pressures are set.
+		self.assertLess(steps.index(rating), steps.index(precharge))
+		self.assertLess(steps.index(precharge), steps.index(rotation))
+		self.assertGreater(steps.index(charge), steps.index(step(steps, "PMG Test: Compensator As-Set")))
+		self.assertEqual(charge["setpoint"], "2,750 psi")  # compensated system pressure
+		self.assertLess(steps.index(charge), steps.index(dump))
+		# The dump valve is proved at shutdown, after the group's run.
+		self.assertGreater(steps.index(dump), steps.index(step(steps, "PMG Test: Sound Level")))
+		unit.accumulators[0].has_dump_valve = 0
+		self.assertFalse(
+			any(s["record_on"] == "Accumulators: Dump Valve Discharges" for s in build_steps(unit))
+		)
+
 	def test_step_sign_off_is_optional_and_kept_on_regenerate(self):
 		unit = _FormUnit(make_unit())
 		set_test_procedure(unit)

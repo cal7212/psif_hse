@@ -310,9 +310,20 @@ class QCUnit(Document):
 							"{0} row {1}: {2} is not one of this unit's pump / motor groups. Use a PMG tag from the list, or a circuit name such as ACC."
 						).format(_(self.meta.get_label(table)), r.idx, r.pmg_tag)
 					)
+		reliefs = {g.pmg_tag: flt(g.relief_setting_psi) for g in self.pump_motor_groups}
 		for r in self.accumulators:
-			if flt(r.precharge_psi) < 0 or flt(r.volume_gal) < 0:
+			if flt(r.precharge_psi) < 0 or flt(r.volume_gal) < 0 or flt(r.rated_psi) < 0:
 				frappe.throw(_("Accumulators row {0}: values cannot be negative.").format(r.idx))
+			relief = reliefs.get(r.pmg_tag) or flt(self.relief_setting_psi)
+			if flt(r.rated_psi) and relief > flt(r.rated_psi):
+				frappe.msgprint(
+					_(
+						"Accumulators row {0}: rated pressure {1} psi is below the relief setting "
+						"{2} psi that protects its circuit. Check the design."
+					).format(r.idx, r.rated_psi, relief),
+					indicator="orange",
+					alert=True,
+				)
 		for r in self.proof_test_items:
 			if flt(r.p1_psi) < 0 or flt(r.p2_psi) < 0:
 				frappe.throw(_("Proof Test Items row {0}: pressures cannot be negative.").format(r.idx))

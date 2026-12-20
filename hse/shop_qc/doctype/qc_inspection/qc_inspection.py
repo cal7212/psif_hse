@@ -243,7 +243,13 @@ def evaluate_proof(row) -> str | None:
 
 
 def evaluate_accumulator(row) -> str | None:
-	"""Pre-charge against design when the unit has a setting tolerance; None = inspector decides."""
+	"""Pre-charge against design when the unit has a setting tolerance; None = inspector decides.
+	A "No" on rating, charge / leaks or dump valve, or a rating below the circuit relief, always
+	fails."""
+	if "No" in (row.get("rating_verified"), row.get("charged_leak_free"), row.get("dump_verified")):
+		return FAIL
+	if flt(row.get("rated_psi")) and flt(row.get("relief_psi")) > flt(row.get("rated_psi")):
+		return FAIL
 	tol = flt(row.tolerance_psi)
 	if not tol or not flt(row.precharge_spec):
 		return None
@@ -668,7 +674,7 @@ class QCInspection(Document):
 		"""While in draft, keep each pump/motor group row's design values and limits in step with
 		the unit, so a setting changed after the rows were loaded is judged (and matches the Test
 		Procedure). Readings are never touched."""
-		if self.docstatus != 0 or not self.pmg_tests or not self.qc_unit:
+		if self.docstatus != 0 or not self.qc_unit or not (self.pmg_tests or self.accumulator_tests):
 			return
 		specs = {r["pmg_tag"]: r for r in build_pmg_tests(self.qc_unit)}
 		for row in self.pmg_tests:
@@ -677,6 +683,13 @@ class QCInspection(Document):
 				continue
 			for field in PMG_SPEC_FIELDS:
 				row.set(field, spec.get(field))
+		if self.accumulator_tests:
+			accs = {accumulator_key(r): r for r in build_circuit_tests(self.qc_unit)[1]}
+			for row in self.accumulator_tests:
+				spec = accs.get(accumulator_key(row))
+				if spec:
+					for field in ACCUMULATOR_SPEC_FIELDS:
+						row.set(field, spec.get(field))
 
 	def refresh_hose_specs(self):
 		"""While in draft, keep each hose row's limits in step with the unit, so a spec
@@ -957,6 +970,14 @@ class QCInspection(Document):
 			label = row.description or row.bom_item or _("row {0}").format(row.idx)
 			if row.result != NA and not flt(row.precharge_actual):
 				errors.append(_("Accumulator {0}: enter the actual pre-charge.").format(label))
+			if row.result != NA:
+				for field in ("rating_verified", "charged_leak_free") + (
+					("dump_verified",) if row.get("has_dump_valve") else ()
+				):
+					if not row.get(field):
+						errors.append(
+							_("Accumulator {0}: answer {1}.").format(label, row.meta.get_label(field))
+						)
 			if not row.result:
 				errors.append(_("Accumulator {0}: select the result.").format(label))
 			elif row.result in (FAIL, NA) and not cstr(row.comment).strip():
@@ -2096,6 +2117,20 @@ def whole_number_fields(doctype: str) -> list[str]:
 	]
 
 
+def circuit_relief(unit, circuit: str | None) -> float:
+	"""The relief setting that protects a circuit: its pump/motor group's relief, else the
+	unit's system relief."""
+	group = next((g for g in unit.get("pump_motor_groups") or [] if g.pmg_tag == circuit), None)
+	return flt(group.relief_setting_psi if group else 0) or flt(unit.get("relief_setting_psi"))
+
+
+ACCUMULATOR_SPEC_FIELDS = ("precharge_spec", "tolerance_psi", "rated_psi", "relief_psi", "has_dump_valve")
+
+
+def accumulator_key(row) -> tuple:
+	return tuple(cstr(row.get(f)).strip() for f in ("pmg_tag", "bom_item", "description", "serial_no"))
+
+
 def build_circuit_tests(qc_unit: str) -> tuple[list[dict], list[dict]]:
 	"""Device and accumulator test rows from the unit's circuit lists."""
 	unit = frappe.get_doc("QC Unit", qc_unit)
@@ -2121,6 +2156,9 @@ def build_circuit_tests(qc_unit: str) -> tuple[list[dict], list[dict]]:
 			# QM-165 A.4: judged against design; 3% of the pre-charge when the unit has no tolerance.
 			"tolerance_psi": flt(unit.setting_tolerance_psi)
 			or round(flt(a.precharge_psi) * PMG_SETTING_TOLERANCE_PCT / 100),
+			"rated_psi": a.get("rated_psi"),
+			"relief_psi": circuit_relief(unit, a.pmg_tag),
+			"has_dump_valve": a.get("has_dump_valve") or 0,
 		}
 		for a in unit.accumulators
 	]

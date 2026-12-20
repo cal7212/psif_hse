@@ -78,11 +78,17 @@ def build_steps(unit) -> list[dict]:
 			acc_tol,
 		)
 	# Circuits of their own (e.g. ACC on an accumulator stand) and untagged devices.
+	system_relief = flt(unit.relief_setting_psi)
+	supplier = _("the pump group that supplies this circuit")
 	for circuit in dict.fromkeys([*devices, *accumulators]):
 		for a in accumulators.get(circuit, []):
-			accumulator_step(steps, circuit, a, acc_tol)
+			accumulator_pre_steps(steps, circuit, a, acc_tol, system_relief)
 		for d in devices.get(circuit, []):
-			device_step(steps, circuit, d, _("the pump group that supplies this circuit"))
+			device_step(steps, circuit, d, supplier)
+		for a in accumulators.get(circuit, []):
+			accumulator_charge_steps(steps, circuit, a, supplier, system_relief)
+		for a in accumulators.get(circuit, []):
+			accumulator_dump_step(steps, circuit, a)
 	final_steps(steps, unit)
 	return list(steps)
 
@@ -182,7 +188,7 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 	)
 	max_amps_step(steps, tag, g, max_amps)
 	for a in accumulators:
-		accumulator_step(steps, tag, a, acc_tol)
+		accumulator_pre_steps(steps, tag, a, acc_tol, relief or flt(unit.relief_setting_psi))
 	steps.add(
 		tag,
 		_("Jog the motor and check pump rotation from the shaft end."),
@@ -305,6 +311,8 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 
 	for d in devices:
 		device_step(steps, tag, d, tag)
+	for a in accumulators:
+		accumulator_charge_steps(steps, tag, a, tag, comp or relief)
 
 	steps.add(
 		tag,
@@ -350,6 +358,9 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 		_("Inspect every joint, fitting and seal on this circuit under pressure."),
 		acceptance=_("No leaks"),
 	)
+	# Shutting down ends the group's run, so the dump valve is proved last.
+	for a in accumulators:
+		accumulator_dump_step(steps, tag, a)
 
 
 def max_amps_step(steps: Steps, tag, g, max_amps):
@@ -455,21 +466,74 @@ def device_step(steps: Steps, circuit, d, supplied_by):
 	)
 
 
-def accumulator_step(steps: Steps, circuit, a, tol):
+def accumulator_pre_steps(steps: Steps, circuit, a, tol, relief):
+	"""Before the circuit is charged: the accumulator's rating against the relief that protects it,
+	then its gas pre-charge."""
 	from hse.shop_qc.doctype.qc_inspection.qc_inspection import PMG_SETTING_TOLERANCE_PCT
 
+	ref = component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)
+	rated = flt(a.get("rated_psi"))
+	steps.add(
+		circuit,
+		_(
+			"Verify the nameplate of the {0}: its maximum working pressure must not be below the "
+			"relief setting that protects this circuit."
+		).format(ref),
+		setpoint="; ".join(
+			x
+			for x in (
+				rated and _("Rated {0}").format(psi(rated)),
+				flt(relief) and _("relief {0}").format(psi(relief)),
+			)
+			if x
+		),
+		acceptance=_("Rating at or above the relief setting"),
+		record_on=_("Accumulators: Rating Verified"),
+	)
 	# Same tolerance as the Accumulators test row (QM-165 A.4).
 	tol = tol or round(flt(a.precharge_psi) * PMG_SETTING_TOLERANCE_PCT / 100)
 	steps.add(
 		circuit,
 		_(
 			"Check the pre-charge of the {0} before the circuit is charged: system at 0 psi, "
-			"accumulator isolated and discharged. Use a charging kit and nitrogen only."
-		).format(component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)),
+			"accumulator isolated and discharged. Use a charging kit and dry nitrogen only, never air "
+			"or oxygen. If it is low, charge to the setpoint; if high, vent nitrogen. Let the "
+			"temperature settle and read again."
+		).format(ref),
 		setpoint=plus_minus(a.precharge_psi, tol) if flt(a.precharge_psi) else "",
 		acceptance=tolerance_text(tol) if flt(a.precharge_psi) else _("Record"),
 		record_on=_("Accumulators: Actual Pre-Charge"),
 	)
+
+
+def accumulator_charge_steps(steps: Steps, circuit, a, supplied_by, system_psi):
+	"""After the circuit's pressures are set: charge the accumulator and check for leaks."""
+	ref = component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)
+	steps.add(
+		circuit,
+		_(
+			"Charge the {0}: with {1} running, open the accumulator isolation valve and let it charge "
+			"to system pressure. Check the gas valve, fittings and shell for leaks and confirm the "
+			"pressure holds."
+		).format(ref, supplied_by),
+		setpoint=psi(system_psi) if flt(system_psi) else "",
+		acceptance=_("Charges to system pressure; no leaks"),
+		record_on=_("Accumulators: Charged, No Leaks"),
+	)
+
+
+def accumulator_dump_step(steps: Steps, circuit, a):
+	"""At shutdown: prove the dump (bleed-down) valve discharges the accumulator."""
+	if a.get("has_dump_valve"):
+		steps.add(
+			circuit,
+			_(
+				"Shut the pump down and confirm the dump (bleed-down) valve opens and discharges the "
+				"{0}. Watch the accumulator gauge."
+			).format(component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)),
+			acceptance=_("Accumulator gauge falls to 0 psi"),
+			record_on=_("Accumulators: Dump Valve Discharges"),
+		)
 
 
 def final_steps(steps: Steps, unit):

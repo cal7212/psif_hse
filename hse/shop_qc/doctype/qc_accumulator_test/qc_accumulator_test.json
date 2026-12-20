@@ -14,7 +14,13 @@
   "precharge_spec",
   "precharge_actual",
   "tolerance_psi",
+  "rated_psi",
+  "relief_psi",
+  "has_dump_valve",
   "instrument",
+  "rating_verified",
+  "charged_leak_free",
+  "dump_verified",
   "result",
   "comment"
  ],
@@ -80,10 +86,51 @@
    "precision": "0"
   },
   {
+   "fieldname": "rated_psi",
+   "fieldtype": "Float",
+   "label": "Rated Pressure (psi)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "relief_psi",
+   "fieldtype": "Float",
+   "label": "Circuit Relief (psi)",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "has_dump_valve",
+   "fieldtype": "Check",
+   "label": "Dump / Bleed-Down Valve",
+   "read_only": 1
+  },
+  {
    "fieldname": "instrument",
    "fieldtype": "Link",
    "label": "Instrument",
    "options": "Measuring Instrument"
+  },
+  {
+   "description": "Nameplate rating at or above the circuit relief setting.",
+   "fieldname": "rating_verified",
+   "fieldtype": "Select",
+   "label": "Rating Verified",
+   "options": "\nYes\nNo"
+  },
+  {
+   "description": "Charged to system pressure with no leaks at the gas valve, fittings or shell.",
+   "fieldname": "charged_leak_free",
+   "fieldtype": "Select",
+   "label": "Charged, No Leaks",
+   "options": "\nYes\nNo"
+  },
+  {
+   "depends_on": "has_dump_valve",
+   "description": "The dump (bleed-down) valve discharged the accumulator to 0 psi on shutdown.",
+   "fieldname": "dump_verified",
+   "fieldtype": "Select",
+   "label": "Dump Valve Discharges",
+   "options": "\nYes\nNo"
   },
   {
    "columns": 1,
@@ -103,7 +150,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-10-14 14:00:00.000000",
+ "modified": "2026-12-20 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Accumulator Test",

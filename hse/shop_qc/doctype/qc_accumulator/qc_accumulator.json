@@ -11,7 +11,9 @@
   "description",
   "serial_no",
   "volume_gal",
-  "precharge_psi"
+  "precharge_psi",
+  "rated_psi",
+  "has_dump_valve"
  ],
  "fields": [
   {
@@ -57,11 +59,26 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Pre-Charge (psi)"
+  },
+  {
+   "columns": 1,
+   "description": "Nameplate maximum working pressure. Must not be below the relief setting that protects the circuit.",
+   "fieldname": "rated_psi",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Rated Pressure (psi)"
+  },
+  {
+   "default": "0",
+   "description": "Tick when the circuit has a dump (bleed-down) valve that discharges this accumulator on shutdown. The test then proves it.",
+   "fieldname": "has_dump_valve",
+   "fieldtype": "Check",
+   "label": "Dump / Bleed-Down Valve"
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-19 23:10:00.000000",
+ "modified": "2026-12-20 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Accumulator",

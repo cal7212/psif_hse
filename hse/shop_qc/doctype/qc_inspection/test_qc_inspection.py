@@ -120,6 +120,11 @@ class UnitTestQCInspection(UnitTestCase):
 		self.assertEqual(evaluate_proof(frappe._dict(row, p2_spec=6000, p2_psi=6000)), PASS)
 		acc = frappe._dict(precharge_spec=1000, tolerance_psi=50, precharge_actual=1030)
 		self.assertEqual(evaluate_accumulator(acc), PASS)
+		# Rating, charge / leak and dump answers (accumulator test procedure).
+		self.assertEqual(evaluate_accumulator(frappe._dict(acc, charged_leak_free="No")), FAIL)
+		self.assertEqual(evaluate_accumulator(frappe._dict(acc, dump_verified="No")), FAIL)
+		self.assertEqual(evaluate_accumulator(frappe._dict(acc, rated_psi=2000, relief_psi=3000)), FAIL)
+		self.assertEqual(evaluate_accumulator(frappe._dict(acc, rated_psi=3000, relief_psi=3000)), PASS)
 		self.assertEqual(evaluate_accumulator(frappe._dict(acc, precharge_actual=900)), FAIL)
 		self.assertIsNone(evaluate_accumulator(frappe._dict(acc, tolerance_psi=0)))
 
