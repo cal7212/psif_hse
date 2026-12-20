@@ -90,12 +90,21 @@ class UnitTestTestProcedure(UnitTestCase):
 		relief_only = build_steps(_group(pump_type="Gear", relief_setting_psi=1200))
 		self.assertTrue(any(s["record_on"] == "PMG Test: Relief As-Set" for s in relief_only))
 		self.assertFalse(any(s["record_on"] == "PMG Test: Compensator As-Set" for s in relief_only))
-		flow = step(relief_only, "PMG Test: Test Pressure, Actual Flow, Running Amps")
+		flow = step(relief_only, "PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor")
 		self.assertEqual(flow["setpoint"], "Below 1,200 psi")  # max operating would open the relief
 
 		comp_only = build_steps(_group(pump_type="Variable Piston", compensator_setting_psi=1500))
 		self.assertTrue(any(s["record_on"] == "PMG Test: Compensator As-Set" for s in comp_only))
 		self.assertFalse(any(s["record_on"] == "PMG Test: Relief As-Set" for s in comp_only))
+
+	def test_voltage_read_under_load_not_at_first_start(self):
+		unit = make_unit()
+		unit.pump_motor_groups[0].motor_voltage = "460"
+		steps = build_steps(unit)
+		load = step(steps, "PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor")
+		self.assertIn("Voltage 414 to 506 V", load["acceptance"])
+		start = next(s for s in steps if s["step"].startswith("Start the motor"))
+		self.assertNotIn("voltage", start["step"].lower())
 
 	def test_max_motor_amps_step(self):
 		steps = build_steps(make_unit())
@@ -127,8 +136,36 @@ class UnitTestTestProcedure(UnitTestCase):
 		self.assertEqual(stop["setpoint"], "50 A, Below 2,750 psi")
 		self.assertEqual(stop["acceptance"], "At the setpoint; not over 66.7 A")
 		# Flow follows the current, so it is recorded, not judged.
-		flow = step(steps, "PMG Test: Test Pressure, Actual Flow, Running Amps")
+		flow = step(steps, "PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor")
 		self.assertTrue(flow["acceptance"].startswith("Record flow"))
+
+	def test_components_described_without_brand_or_part_number(self):
+		unit = make_unit()
+		g = unit.pump_motor_groups[0]
+		g.update(
+			motor_bom_item="5",
+			motor_serial="M123",
+			motor_hp=50,
+			pump_bom_item="6",
+			motor_manufacturer="Baldor",
+			motor_model="EM4314T",
+			pump_manufacturer="Parker",
+			pump_model="PV080",
+		)
+		unit.circuit_devices[0].description = "Sequence valve"
+		unit.accumulators[0].update(description="Bladder accumulator", bom_item="30", serial_no="A9")
+		steps = build_steps(unit)
+		nameplates = step(steps, "PMG Test: Nameplates Match")["setpoint"]
+		self.assertEqual(
+			nameplates,
+			"Motor, 50 HP, 1780 RPM, FLA 58 (BOM 5, SN M123); Variable Piston pump (BOM 6)",
+		)
+		for brand in ("Baldor", "EM4314T", "Parker", "PV080"):
+			self.assertNotIn(brand, nameplates)
+		device = step(steps, "Device Settings: As-Set")
+		self.assertIn("adjust the Sequence valve (BOM 12) to its setting", device["step"])
+		acc = step(steps, "Accumulators: Actual Pre-Charge")
+		self.assertIn("pre-charge of the Bladder accumulator (BOM 30, SN A9) before", acc["step"])
 
 	def test_circuit_devices_follow_their_group(self):
 		steps = build_steps(make_unit())

@@ -16,6 +16,7 @@ FINAL = "Final"
 UNASSIGNED = "Other"
 RELIEF_SEARCH_MARGIN_PCT = 10  # how far the compensator may be raised past the relief setting
 MOTOR_CURRENT = "Motor Current"
+VOLTAGE_TOLERANCE_PCT = 10  # NEMA MG 1 running voltage range
 STEP_FIELDS = ("circuit", "step", "setpoint", "acceptance", "record_on")
 
 
@@ -192,8 +193,7 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 		tag,
 		_(
 			"Start the motor with the load valve open. Run unloaded until the pump is primed and air is "
-			"bled from the circuit. Measure the supply voltage at the motor terminals. Check for noise "
-			"and leaks."
+			"bled from the circuit. Check for noise and leaks."
 		),
 		acceptance=_("Steady pressure and flow; no leaks"),
 	)
@@ -308,8 +308,9 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 	steps.add(
 		tag,
 		_(
-			"Flow and amps: open the load valve, then close it to load the pump to the test pressure{0}. "
-			"Read flow and running amps (each leg) at full motor speed."
+			"Flow, amps and voltage: open the load valve, then close it to load the pump to the test "
+			"pressure{0}. At full motor speed, read flow, running amps (each leg) and the voltage at the "
+			"motor terminals (each phase pair)."
 		).format(load_text),
 		setpoint=load_setpoint,
 		acceptance="; ".join(
@@ -317,10 +318,11 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 			for x in (
 				flow_acceptance(lim, new_build),
 				max_amps and _("Amps not over {0} A (FLA x service factor)").format(num(max_amps)),
+				voltage_acceptance(g.motor_voltage),
 			)
 			if x
 		),
-		record_on=_("PMG Test: Test Pressure, Actual Flow, Running Amps"),
+		record_on=_("PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor"),
 	)
 	if new_build:
 		steps.add(
@@ -404,31 +406,46 @@ def relief_step(steps: Steps, tag, relief, tol, by_current, amps_text, max_amps,
 	)
 
 
+def component_ref(description, bom_item, serial_no=None) -> str:
+	"""A component as the procedure names it: what it is (e.g. "relief valve"), then its BOM item
+	and serial number. No brand or part number."""
+	ids = [
+		_("BOM {0}").format(cstr(bom_item).strip()) if cstr(bom_item).strip() else "",
+		_("SN {0}").format(cstr(serial_no).strip()) if cstr(serial_no).strip() else "",
+	]
+	ids = ", ".join(x for x in ids if x) or _("no BOM number on the unit")
+	return f"{cstr(description).strip()} ({ids})"
+
+
 def nameplate_text(g) -> str:
-	motor = join(
-		" ".join(x for x in (g.motor_manufacturer, g.motor_model) if x),
-		flt(g.motor_hp) and f"{num(g.motor_hp)} HP",
-		g.motor_rpm and f"{g.motor_rpm} RPM",
-		g.motor_voltage and f"{g.motor_voltage} V",
-		flt(g.motor_fla) and f"FLA {num(g.motor_fla)}",
+	motor = component_ref(
+		join(
+			_("Motor"),
+			flt(g.motor_hp) and f"{num(g.motor_hp)} HP",
+			g.motor_rpm and f"{g.motor_rpm} RPM",
+			g.motor_voltage and f"{g.motor_voltage} V",
+			flt(g.motor_fla) and f"FLA {num(g.motor_fla)}",
+		),
+		g.motor_bom_item,
+		g.motor_serial,
 	)
-	pump = join(
-		" ".join(x for x in (g.pump_manufacturer, g.pump_model) if x),
-		g.pump_type,
-		flt(g.displacement) and f"{num(g.displacement)} {g.displacement_uom or ''}".strip(),
+	pump = component_ref(
+		join(
+			_("{0} pump").format(g.pump_type) if g.pump_type else _("Pump"),
+			flt(g.displacement) and f"{num(g.displacement)} {g.displacement_uom or ''}".strip(),
+		),
+		g.pump_bom_item,
+		g.pump_serial,
 	)
-	return "; ".join(
-		x for x in (motor and _("Motor: {0}").format(motor), pump and _("Pump: {0}").format(pump)) if x
-	)
+	return f"{motor}; {pump}"
 
 
 def device_step(steps: Steps, circuit, d, supplied_by):
 	steps.add(
 		circuit,
-		_("With {0} running, adjust {1}{2} to its setting. Lock the adjustment and mark it.{3}").format(
+		_("With {0} running, adjust the {1} to its setting. Lock the adjustment and mark it.{2}").format(
 			supplied_by,
-			d.description or _("the device"),
-			f" (BOM {d.bom_item})" if d.bom_item else "",
+			component_ref(d.description or _("device"), d.bom_item),
 			f" {d.comment}" if cstr(d.comment).strip() else "",
 		),
 		setpoint=d.design_setting or "",
@@ -445,12 +462,9 @@ def accumulator_step(steps: Steps, circuit, a, tol):
 	steps.add(
 		circuit,
 		_(
-			"Check the pre-charge of {0}{1} before the circuit is charged: system at 0 psi, accumulator "
-			"isolated and discharged. Use a charging kit and nitrogen only."
-		).format(
-			a.description or _("the accumulator"),
-			f" (SN {a.serial_no})" if a.serial_no else "",
-		),
+			"Check the pre-charge of the {0} before the circuit is charged: system at 0 psi, "
+			"accumulator isolated and discharged. Use a charging kit and nitrogen only."
+		).format(component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)),
 		setpoint=plus_minus(a.precharge_psi, tol) if flt(a.precharge_psi) else "",
 		acceptance=tolerance_text(tol) if flt(a.precharge_psi) else _("Record"),
 		record_on=_("Accumulators: Actual Pre-Charge"),
@@ -486,6 +500,19 @@ def final_steps(steps: Steps, unit):
 			"Shut down and lock out. Relieve all stored pressure{0} and confirm every gauge reads 0 psi."
 		).format(_(", including the accumulators,") if unit.get("accumulators") else ""),
 		acceptance=_("0 psi on every gauge"),
+	)
+
+
+def voltage_acceptance(nameplate) -> str:
+	"""NEMA MG 1 motors run within ±10% of nameplate voltage."""
+	from hse.shop_qc.doctype.qc_inspection.qc_inspection import parse_number
+
+	rated = parse_number(nameplate)
+	if not rated:
+		return _("Record voltage")
+	return _("Voltage {0} to {1} V (nameplate ±10%)").format(
+		f"{rated * (1 - VOLTAGE_TOLERANCE_PCT / 100):,.0f}",
+		f"{rated * (1 + VOLTAGE_TOLERANCE_PCT / 100):,.0f}",
 	)
 
 

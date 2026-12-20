@@ -27,6 +27,7 @@
   "relief_as_set",
   "compensator_as_set",
   "motor_amps",
+  "motor_voltage_running",
   "actual_flow_gpm",
   "case_flow_gpm",
   "fluid_temp_begin_f",
@@ -187,6 +188,12 @@
    "fieldname": "motor_amps",
    "fieldtype": "Float",
    "label": "Running Amps"
+  },
+  {
+   "description": "Read at the motor terminals during the flow and amps reading, at full test load.",
+   "fieldname": "motor_voltage_running",
+   "fieldtype": "Float",
+   "label": "Voltage at Motor (V)"
   },
   {
    "fieldname": "actual_flow_gpm",
