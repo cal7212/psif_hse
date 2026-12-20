@@ -140,6 +140,11 @@ class UnitTestQCInspection(UnitTestCase):
 		# no tolerance: the inspector decides, unless an answer is "No"
 		self.assertIsNone(evaluate_pmg(frappe._dict(row, tolerance_psi=0)))
 		self.assertEqual(evaluate_pmg(frappe._dict(row, tolerance_psi=0, nameplate_verified="No")), FAIL)
+		# Relief set by motor current: anywhere up to the design setting (+ tolerance) passes.
+		by_current = frappe._dict(row, relief_set_by="Motor Current", amps_max=66.7, motor_amps=66)
+		self.assertEqual(evaluate_pmg(frappe._dict(by_current, relief_as_set=2600)), PASS)
+		self.assertEqual(evaluate_pmg(frappe._dict(by_current, relief_as_set=3100)), FAIL)
+		self.assertEqual(evaluate_pmg(frappe._dict(by_current, relief_as_set=2600, motor_amps=70)), FAIL)
 
 	def test_pmg_run_limits(self):
 		row = frappe._dict(

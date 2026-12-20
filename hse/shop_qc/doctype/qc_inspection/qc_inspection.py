@@ -197,7 +197,8 @@ def pmg_readings_missing(row) -> list[str]:
 def evaluate_pmg(row) -> str | None:
 	"""Pass/Fail for one pump/motor group. A "No" answer, or a reading outside the row's flow,
 	temperature-rise, sound, amps or case-flow limit, always fails. Settings are judged against the design value
-	only when the row has a setting tolerance; otherwise the inspector's result stands
+	only when the row has a setting tolerance; a relief set by motor current only must not be above
+	it. Otherwise the inspector's result stands
 	(None = leave it). "" = not complete yet."""
 	if row.nameplate_verified == "No" or row.rotation_verified == "No":
 		return FAIL
@@ -217,7 +218,15 @@ def evaluate_pmg(row) -> str | None:
 		return ""
 	if pmg_readings_missing(row):
 		return ""
-	ok = all(abs(actual - spec) <= t for spec, actual, t in pairs if spec)
+	ok = all(abs(actual - spec) <= t for spec, actual, t in pairs[1:] if spec)
+	relief_spec, relief_actual, _tol = pairs[0]
+	if relief_spec:
+		if row.get("relief_set_by") == "Motor Current":
+			# Set to the motor's current limit: anywhere up to the design setting (amps are judged
+			# in pmg_limit_failures).
+			ok = ok and relief_actual <= relief_spec + tol
+		else:
+			ok = ok and abs(relief_actual - relief_spec) <= tol
 	return PASS if ok else FAIL
 
 
@@ -1732,12 +1741,13 @@ def build_hose_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
 	return rows
 
 
-def build_pmg_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
+def build_pmg_tests(qc_unit, only_tags: set | None = None) -> list[dict]:
 	"""One test row per pump/motor group on the unit, with its design settings and the limits that
 	come from the unit's design data (QM-165 A.4): amps (FLA x service factor), case flow, and a
 	default tolerance on the relief and compensator settings when the unit has no Setting
-	Tolerance. A new build also gets the test-run limits (flow, temperature rise, sound)."""
-	unit = frappe.get_doc("QC Unit", qc_unit)
+	Tolerance. A new build also gets the test-run limits (flow, temperature rise, sound).
+	qc_unit is the unit's name or the unit itself (the Test Procedure builds from the form)."""
+	unit = frappe.get_doc("QC Unit", qc_unit) if isinstance(qc_unit, str) else qc_unit
 	if unit.product_type != "Power Unit":
 		return []
 	new_build = unit.job_type != "Repair"
@@ -1751,6 +1761,7 @@ def build_pmg_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
 			"pmg_tag": g.pmg_tag,
 			"service": g.service,
 			"relief_spec": g.relief_setting_psi,
+			"relief_set_by": g.get("relief_set_by") or "Pressure",
 			"compensator_spec": g.compensator_setting_psi,
 			"tolerance_psi": unit.setting_tolerance_psi,
 			"motor_fla": g.motor_fla,
@@ -1769,8 +1780,17 @@ def build_pmg_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
 					flt(g.compensator_setting_psi) * PMG_SETTING_TOLERANCE_PCT / 100
 				)
 		if new_build:
-			# The group's own flow; a single-group unit falls back to the unit's design flow.
-			flow = flt(g.design_flow_gpm) or (flt(unit.flow_gpm) if single else 0)
+			# A max volume stop sets the group's flow; otherwise its own design flow, and a
+			# single-group unit falls back to the unit's design flow. A stop set by motor current
+			# alone leaves the flow wherever that current puts it: recorded, not judged.
+			if flt(g.get("max_volume_stop_amps")) and not flt(g.get("max_volume_stop_gpm")):
+				flow = 0
+			else:
+				flow = (
+					flt(g.get("max_volume_stop_gpm"))
+					or flt(g.design_flow_gpm)
+					or (flt(unit.flow_gpm) if single else 0)
+				)
 			if flow:
 				row["flow_min_gpm"] = round(flow * (1 - PMG_FLOW_MINUS_PCT / 100), 2)
 				row["flow_max_gpm"] = round(flow * (1 + PMG_FLOW_PLUS_PCT / 100), 2)

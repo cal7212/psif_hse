@@ -468,6 +468,7 @@ frappe.ui.form.on("QC Unit", {
 		if (!frm.is_new()) frm.trigger("hose_build");
 		if (!frm.is_new()) frm.trigger("sub_assemblies");
 		frm.trigger("required_qc");
+		frm.trigger("test_procedure");
 		if (!frm.is_new()) {
 			frm.add_custom_button(
 				frm.doc.job_type === "Repair" ? __("Repair Report") : __("QC Certificate"),
@@ -494,6 +495,65 @@ frappe.ui.form.on("QC Unit", {
 			}
 			frm.trigger("render_stage_progress");
 			if (cint(frm.doc.unit_qty) > 1) frm.trigger("order_units");
+		}
+	},
+
+	// Test Procedure (QM-165 4.1.4): built from the Pump / Motor Groups, devices and accumulators.
+	test_procedure(frm) {
+		const grid =
+			frm.fields_dict.test_procedure_steps && frm.fields_dict.test_procedure_steps.grid;
+		if (!grid) return;
+		if (!grid.qc_procedure_button) {
+			grid.qc_procedure_button = grid.add_custom_button(
+				__("Generate Test Procedure"),
+				() => {
+					if (frm.is_dirty()) {
+						frappe.msgprint(__("Save the unit first."));
+						return;
+					}
+					const run = () =>
+						frappe
+							.xcall("hse.shop_qc.test_procedure.generate_test_procedure", {
+								qc_unit: frm.doc.name,
+							})
+							.then(() => frm.reload_doc());
+					if ((frm.doc.test_procedure_steps || []).some((r) => r.generated)) {
+						frappe.confirm(
+							__(
+								"Replace the generated steps with steps built from the current groups, devices and settings? Steps added by hand are kept."
+							),
+							run
+						);
+					} else {
+						run();
+					}
+				}
+			);
+		}
+		const editable = !frm.is_new() && !["Shipped", "Cancelled"].includes(frm.doc.status);
+		grid.qc_procedure_button.toggle(
+			editable &&
+				frm.doc.product_type === "Power Unit" &&
+				!!(frm.doc.pump_motor_groups || []).length
+		);
+		if (frm.doc.test_procedure_outdated && editable) {
+			frm.dashboard.add_comment(
+				__(
+					"The Test Procedure is out of date: a pump / motor group, device or setting changed. Generate it again before testing."
+				),
+				"orange",
+				true
+			);
+		}
+		if (!frm.is_new() && (frm.doc.test_procedure_steps || []).length) {
+			frm.add_custom_button(
+				__("Test Procedure"),
+				() =>
+					frappe.set_route("print", "QC Unit", frm.doc.name, {
+						format: "Unit Test Procedure",
+					}),
+				__("View")
+			);
 		}
 	},
 

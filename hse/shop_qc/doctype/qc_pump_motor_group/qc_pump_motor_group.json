@@ -37,8 +37,11 @@
   "case_flow_max_gpm",
   "sb_settings",
   "relief_setting_psi",
+  "relief_set_by",
   "cb_settings",
   "compensator_setting_psi",
+  "max_volume_stop_gpm",
+  "max_volume_stop_amps",
   "notes"
  ],
  "fields": [
@@ -218,6 +221,15 @@
    "label": "Relief Valve Setting (psi)"
   },
   {
+   "default": "Pressure",
+   "depends_on": "relief_setting_psi",
+   "description": "Motor Current: the relief is raised until running amps reach the max motor amps (FLA x service factor), and the Relief Valve Setting is the most it may be set to.",
+   "fieldname": "relief_set_by",
+   "fieldtype": "Select",
+   "label": "Relief Set By",
+   "options": "Pressure\nMotor Current"
+  },
+  {
    "fieldname": "cb_settings",
    "fieldtype": "Column Break"
   },
@@ -230,6 +242,20 @@
    "label": "Compensator Setting (psi)"
   },
   {
+   "depends_on": "eval:doc.pump_type=='Variable Piston'",
+   "description": "Variable piston pumps with a maximum volume (displacement) stop: the flow the stop is set to at rated RPM. The test flow limits use it in place of the theoretical flow. Leave blank if the stop stays at full displacement or is set by current only.",
+   "fieldname": "max_volume_stop_gpm",
+   "fieldtype": "Float",
+   "label": "Max Volume Stop Setting (GPM)"
+  },
+  {
+   "depends_on": "eval:doc.pump_type=='Variable Piston'",
+   "description": "Running amps the stop is set to when it limits motor load, read just below the compensator setting. With a GPM setting as well, the stop is set by flow and this current is checked; on its own, the stop is set by current. Must not be over FLA x service factor.",
+   "fieldname": "max_volume_stop_amps",
+   "fieldtype": "Float",
+   "label": "Max Volume Stop Current (A)"
+  },
+  {
    "fieldname": "notes",
    "fieldtype": "Small Text",
    "label": "Notes"
@@ -237,7 +263,7 @@
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-19 22:45:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Pump Motor Group",

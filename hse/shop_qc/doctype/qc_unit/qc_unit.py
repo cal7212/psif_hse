@@ -9,7 +9,7 @@ from frappe.model.document import Document
 from frappe.utils import add_days, cint, cstr, flt, now_datetime, today
 
 from hse.quality_metrics import repair
-from hse.shop_qc import change_control, missing_parts, release, rfd, sub_assemblies
+from hse.shop_qc import change_control, missing_parts, release, rfd, sub_assemblies, test_procedure
 from hse.shop_qc.multi_unit import (
 	hose_build_name,
 	unit_base,
@@ -119,6 +119,7 @@ class QCUnit(Document):
 		self.set_customer_spec_review()
 		self.validate_pump_motor_groups()
 		self.validate_circuit_items()
+		test_procedure.validate_unit(self)  # QM-165 4.1.4: flags a procedure the unit has outgrown
 		self.set_order_documents()
 		set_qc_stages(self)
 		self.set_post_shipment_review()
@@ -396,9 +397,44 @@ class QCUnit(Document):
 			r.motor_hz = r.motor_hz or self.hz
 			if not flt(r.design_flow_gpm):
 				r.design_flow_gpm = theoretical_flow(r)
-			for field in ("relief_setting_psi", "compensator_setting_psi", "motor_hp", "motor_fla"):
+			for field in (
+				"relief_setting_psi",
+				"compensator_setting_psi",
+				"max_volume_stop_gpm",
+				"max_volume_stop_amps",
+				"motor_hp",
+				"motor_fla",
+			):
 				if flt(r.get(field)) < 0:
 					frappe.throw(_("{0}: {1} cannot be negative.").format(tag, r.meta.get_label(field)))
+			if r.pump_type != "Variable Piston":
+				# The fields only show for variable piston pumps: drop values left from another type.
+				r.max_volume_stop_gpm = r.max_volume_stop_amps = 0
+			amps_limit = flt(r.motor_fla) * (flt(r.service_factor) or 1)
+			if (r.relief_set_by == "Motor Current" or flt(r.max_volume_stop_amps)) and not amps_limit:
+				frappe.msgprint(
+					_(
+						"{0}: a setting made by motor current needs the motor's Full Load Amps (and "
+						"Service Factor) for the max motor amps."
+					).format(tag),
+					indicator="orange",
+					alert=True,
+				)
+			if flt(r.max_volume_stop_amps) and amps_limit and flt(r.max_volume_stop_amps) > amps_limit:
+				frappe.throw(
+					_(
+						"{0}: max volume stop current ({1} A) is over the motor's FLA x service factor ({2} A)."
+					).format(tag, r.max_volume_stop_amps, round(amps_limit, 1))
+				)
+			if flt(r.max_volume_stop_gpm) > flt(r.design_flow_gpm) > 0:
+				frappe.msgprint(
+					_(
+						"{0}: max volume stop ({1} GPM) is above the theoretical flow ({2} GPM). "
+						"Check the design values."
+					).format(tag, r.max_volume_stop_gpm, r.design_flow_gpm),
+					indicator="orange",
+					alert=True,
+				)
 			if flt(r.compensator_setting_psi) and flt(r.relief_setting_psi):
 				if flt(r.compensator_setting_psi) >= flt(r.relief_setting_psi):
 					frappe.msgprint(

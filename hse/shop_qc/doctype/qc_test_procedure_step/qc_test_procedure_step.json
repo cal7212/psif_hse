@@ -1,0 +1,81 @@
+{
+ "actions": [],
+ "creation": "2026-12-19 22:30:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "circuit",
+  "step",
+  "setpoint",
+  "acceptance",
+  "record_on",
+  "generated"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "fieldname": "circuit",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Circuit",
+   "read_only_depends_on": "eval:doc.generated",
+   "description": "PMG tag, a circuit name such as ACC, Setup or Final."
+  },
+  {
+   "columns": 4,
+   "fieldname": "step",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Step",
+   "reqd": 1,
+   "read_only_depends_on": "eval:doc.generated"
+  },
+  {
+   "columns": 2,
+   "fieldname": "setpoint",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Setpoint",
+   "read_only_depends_on": "eval:doc.generated"
+  },
+  {
+   "columns": 2,
+   "fieldname": "acceptance",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Acceptance",
+   "read_only_depends_on": "eval:doc.generated"
+  },
+  {
+   "columns": 1,
+   "fieldname": "record_on",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Record On",
+   "read_only_depends_on": "eval:doc.generated",
+   "description": "Where the result is entered on the QC Inspection."
+  },
+  {
+   "default": "0",
+   "fieldname": "generated",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Generated",
+   "read_only": 1,
+   "description": "Built from the unit's groups and devices; replaced when the procedure is generated again."
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-19 22:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Shop QC",
+ "name": "QC Test Procedure Step",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

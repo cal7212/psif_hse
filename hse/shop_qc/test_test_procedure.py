@@ -1,0 +1,162 @@
+# Copyright (c) 2026, Calvin Johnston and contributors
+# For license information, please see license.txt
+"""bench --site <test-site> run-tests --module hse.shop_qc.test_test_procedure"""
+
+import json
+import re
+from pathlib import Path
+
+import frappe
+from frappe.tests import UnitTestCase
+
+from hse.shop_qc.test_procedure import build_steps, is_outdated
+
+HERE = Path(__file__).parent
+UNIT = json.loads((HERE / "doctype" / "qc_unit" / "qc_unit.json").read_text())
+STEP = json.loads((HERE / "doctype" / "qc_test_procedure_step" / "qc_test_procedure_step.json").read_text())
+PRINT = json.loads((HERE / "print_format" / "unit_test_procedure" / "unit_test_procedure.json").read_text())
+D = frappe._dict
+
+
+def make_unit() -> frappe._dict:
+	return D(
+		product_type="Power Unit",
+		job_type="New Build",
+		max_operating_psi=2500,
+		setting_tolerance_psi=0,
+		env_noise_level="",
+		pump_motor_groups=[
+			D(
+				pmg_tag="PMG-1",
+				pump_type="Variable Piston",
+				motor_rpm=1780,
+				motor_fla=58,
+				service_factor=1.15,
+				design_flow_gpm=37.6,
+				relief_setting_psi=3000,
+				compensator_setting_psi=2750,
+				max_volume_stop_gpm=30,
+			)
+		],
+		circuit_devices=[
+			D(pmg_tag="PMG-1", bom_item="12", description="Sequence valve", design_setting="1500 psi"),
+			D(pmg_tag="ACC", description="Unloading valve", design_setting="2400 psi"),
+		],
+		accumulators=[D(pmg_tag="PMG-1", description="Bladder accumulator", precharge_psi=1800)],
+	)
+
+
+def step(steps, record_on):
+	return next(s for s in steps if s["record_on"] == record_on)
+
+
+class UnitTestTestProcedure(UnitTestCase):
+	def test_layout(self):
+		order = UNIT["field_order"]
+		self.assertEqual(order, [f["fieldname"] for f in UNIT["fields"]])
+		self.assertLess(order.index("section_devices"), order.index("section_test_procedure"))
+		self.assertLess(order.index("test_procedure_steps"), order.index("section_proof_items"))
+		table = next(f for f in UNIT["fields"] if f["fieldname"] == "test_procedure_steps")
+		self.assertEqual(table["options"], STEP["name"])
+
+	def test_print_format_uses_existing_fields(self):
+		unit = {f["fieldname"] for f in UNIT["fields"]} | {"name"}
+		used = set(re.findall(r"doc\.(\w+)", PRINT["html"]))
+		self.assertFalse(used - unit, used - unit)
+		step_fields = {f["fieldname"] for f in STEP["fields"]}
+		used = set(re.findall(r"\bs\.(\w+)", PRINT["html"]))
+		self.assertFalse(used - step_fields, used - step_fields)
+
+	def test_relief_and_compensator_setpoints_from_pmg(self):
+		steps = build_steps(make_unit())
+		relief = step(steps, "PMG Test: Relief As-Set")
+		comp = step(steps, "PMG Test: Compensator As-Set")
+		self.assertEqual(relief["setpoint"], "3,000 psi ± 90 psi")  # 3% when the unit has no tolerance
+		self.assertEqual(comp["setpoint"], "2,750 psi ± 82 psi")
+		# The relief is set first, with the compensator raised above it, then the compensator is set.
+		self.assertLess(steps.index(relief), steps.index(comp))
+		self.assertIn("Above 3,000 psi", steps[steps.index(relief) - 1]["setpoint"])
+
+	def test_max_volume_stop(self):
+		steps = build_steps(make_unit())
+		stop = next(s for s in steps if s["step"].startswith("Set the max volume stop"))
+		self.assertEqual(stop["setpoint"], "30 GPM at 1780 RPM")
+		self.assertEqual(stop["acceptance"], "Flow 28.5 to 33 GPM")  # limits follow the stop
+		self.assertLess(steps.index(stop), steps.index(step(steps, "PMG Test: Relief As-Set")))
+		no_stop = build_steps(_without_stop())
+		self.assertFalse(any(s["step"].startswith("Set the max volume stop") for s in no_stop))
+
+	def test_relief_only_and_compensator_only(self):
+		relief_only = build_steps(_group(pump_type="Gear", relief_setting_psi=1200))
+		self.assertTrue(any(s["record_on"] == "PMG Test: Relief As-Set" for s in relief_only))
+		self.assertFalse(any(s["record_on"] == "PMG Test: Compensator As-Set" for s in relief_only))
+		flow = step(relief_only, "PMG Test: Test Pressure, Actual Flow, Running Amps")
+		self.assertEqual(flow["setpoint"], "Below 1,200 psi")  # max operating would open the relief
+
+		comp_only = build_steps(_group(pump_type="Variable Piston", compensator_setting_psi=1500))
+		self.assertTrue(any(s["record_on"] == "PMG Test: Compensator As-Set" for s in comp_only))
+		self.assertFalse(any(s["record_on"] == "PMG Test: Relief As-Set" for s in comp_only))
+
+	def test_max_motor_amps_step(self):
+		steps = build_steps(make_unit())
+		amps = next(s for s in steps if s["step"].startswith("Determine the max motor amps"))
+		self.assertEqual(amps["setpoint"], "66.7 A (FLA 58 x SF 1.15)")
+		# Before any setting that is made or checked by current.
+		self.assertLess(steps.index(amps), steps.index(step(steps, "PMG Test: Relief As-Set")))
+
+	def test_relief_set_by_motor_current(self):
+		unit = _group(pump_type="Gear", relief_setting_psi=1200, relief_set_by="Motor Current", motor_fla=7.2)
+		relief = step(build_steps(unit), "PMG Test: Relief As-Set, Running Amps")
+		self.assertEqual(relief["setpoint"], "7.2 A; not over 1,200 psi")
+		self.assertIn("by motor current", relief["step"])
+
+	def test_volume_stop_by_flow_then_current_checked(self):
+		unit = make_unit()
+		unit.pump_motor_groups[0].max_volume_stop_amps = 60
+		steps = build_steps(unit)
+		check = next(s for s in steps if s["step"].startswith("Check motor current at the max volume stop"))
+		self.assertEqual(check["acceptance"], "Not over 60 A")
+		# Current needs pressure: checked after the relief and compensator are set.
+		self.assertGreater(steps.index(check), steps.index(step(steps, "PMG Test: Compensator As-Set")))
+
+	def test_volume_stop_by_current_only(self):
+		unit = _without_stop()
+		unit.pump_motor_groups[0].max_volume_stop_amps = 50
+		steps = build_steps(unit)
+		stop = step(steps, "PMG Test: Running Amps, Actual Flow")
+		self.assertEqual(stop["setpoint"], "50 A, Below 2,750 psi")
+		self.assertEqual(stop["acceptance"], "At the setpoint; not over 66.7 A")
+		# Flow follows the current, so it is recorded, not judged.
+		flow = step(steps, "PMG Test: Test Pressure, Actual Flow, Running Amps")
+		self.assertTrue(flow["acceptance"].startswith("Record flow"))
+
+	def test_circuit_devices_follow_their_group(self):
+		steps = build_steps(make_unit())
+		devices = [s for s in steps if s["record_on"] == "Device Settings: As-Set"]
+		self.assertEqual(
+			[(s["circuit"], s["setpoint"]) for s in devices], [("PMG-1", "1500 psi"), ("ACC", "2400 psi")]
+		)
+		self.assertLess(steps.index(step(steps, "PMG Test: Compensator As-Set")), steps.index(devices[0]))
+
+	def test_outdated_when_a_setting_changes(self):
+		unit = make_unit()
+		unit.test_procedure_steps = [D(s) for s in build_steps(unit)]
+		self.assertFalse(is_outdated(unit))
+		unit.pump_motor_groups[0].relief_setting_psi = 3100
+		self.assertTrue(is_outdated(unit))
+
+	def test_only_power_units(self):
+		self.assertEqual(build_steps(D(product_type="Manifold", pump_motor_groups=[])), [])
+
+
+def _without_stop():
+	unit = make_unit()
+	unit.pump_motor_groups[0].max_volume_stop_gpm = 0
+	return unit
+
+
+def _group(**values):
+	unit = make_unit()
+	unit.circuit_devices = unit.accumulators = []
+	unit.pump_motor_groups = [D(pmg_tag="PMG-1", design_flow_gpm=5, **values)]
+	return unit
