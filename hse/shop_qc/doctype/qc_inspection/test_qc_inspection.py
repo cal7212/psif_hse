@@ -34,6 +34,7 @@ from hse.shop_qc.doctype.qc_unit.qc_unit import (
 )
 from hse.shop_qc.multi_unit import create_hose_build, create_remaining_units, get_order_units
 from hse.shop_qc.repair_costing import calc_repair_costing, load_shop_defaults, sell_price
+from hse.shop_qc.test_procedure import generate_test_procedure
 from hse.shop_qc.unit_stages import get_qc_stage_rows, make_draft_inspections
 from hse.shop_qc.utils import (
 	certificate_format_for,
@@ -1427,6 +1428,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			],
 			tolerance=50,
 		)
+		generate_test_procedure(WO)  # QM-165 4.1.4: PMG tests follow the unit's Test Procedure
 		frappe.db.set_value("QC Stage", "_T Test", "pmg_test", 1)
 		try:
 			self.make("_T Assembly")
@@ -1434,6 +1436,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			self.set_item_instrument(doc)
 			doc.save()
 			self.assertEqual([g.pmg_tag for g in doc.pmg_tests], ["PMG-1", "PMG-2"])
+			self.assertEqual(doc.tested_by, doc.inspected_by)  # the inspector tests unless changed
 			self.assertEqual(doc.pmg_tests[0].compensator_spec, 2800)
 			with self.assertRaises(frappe.ValidationError):
 				doc.submit()  # PMG entries missing
@@ -2419,6 +2422,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		unit.append("accumulators", {"pmg_tag": "PMG-1", "description": "ACC-1", "precharge_psi": 1000})
 		unit.append("proof_test_items", {"description": "Manifold MF-1", "p1_psi": 4500})
 		unit.save()
+		generate_test_procedure(WO)
 		for flag in ("pmg_test", "proof_test"):
 			frappe.db.set_value("QC Stage", "_T Test", flag, 1)
 		try:
@@ -2441,7 +2445,9 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 				}
 			)
 			doc.device_tests[0].update({"as_set": "1500 psi", "result": PASS})
-			doc.accumulator_tests[0].precharge_actual = 1010
+			doc.accumulator_tests[0].update(
+				{"precharge_actual": 1010, "rating_verified": "Yes", "charged_leak_free": "Yes"}
+			)
 			doc.proof_tests[0].update(
 				{
 					"p1_psi": 4300,
@@ -2619,7 +2625,9 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 			doc = self.make("_T Test", reading=3000, submit=False)
 			self.assertEqual(doc.pmg_tests, [])
 			doc.device_tests[0].update({"as_set": "2500 psi", "result": PASS})
-			doc.accumulator_tests[0].precharge_actual = 1000.4
+			doc.accumulator_tests[0].update(
+				{"precharge_actual": 1000.4, "rating_verified": "Yes", "charged_leak_free": "Yes"}
+			)
 			doc.save()
 			self.assertEqual(doc.accumulator_tests[0].precharge_actual, 1000)  # psi: whole number
 			doc.submit()

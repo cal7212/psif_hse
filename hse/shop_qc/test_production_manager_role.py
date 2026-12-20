@@ -26,6 +26,7 @@ RELEASE_FLAGS = {
 		"requires_build_package",
 		"weld_record",
 		"required_skill",
+		"tester_skill",
 	},
 	"Build Shop": {"cross_functional_release", "require_inspector_skill"},
 }
