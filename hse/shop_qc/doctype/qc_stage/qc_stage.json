@@ -25,6 +25,7 @@
   "welder_skill",
   "workmanship_welder_skill",
   "required_skill",
+  "tester_skill",
   "disabled",
   "sb_desc",
   "description"
@@ -167,6 +168,15 @@
    "permlevel": 1
   },
   {
+   "depends_on": "pmg_test",
+   "description": "The person in Tested By must hold an active Skill Authorization for this skill, or for the Inspector Skill Required, on the test date. Blank: testers need the Inspector Skill Required when the shop requires inspector skills.",
+   "fieldname": "tester_skill",
+   "fieldtype": "Link",
+   "label": "Tester Skill Required",
+   "options": "Skill Definition",
+   "permlevel": 1
+  },
+  {
    "default": "0",
    "fieldname": "disabled",
    "fieldtype": "Check",
@@ -183,7 +193,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 21:00:00.000000",
+ "modified": "2026-12-19 23:55:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Stage",

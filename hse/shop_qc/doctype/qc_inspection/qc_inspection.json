@@ -41,6 +41,16 @@
   "pmg_tests",
   "device_tests",
   "accumulator_tests",
+  "section_test_procedure",
+  "test_procedure_required",
+  "tested_by",
+  "tested_by_name",
+  "tested_on",
+  "tester_signature",
+  "cb_test_procedure",
+  "test_procedure_generated_on",
+  "signed_procedure_ref",
+  "signed_procedure",
   "section_proof",
   "proof_tests",
   "section_coating",
@@ -321,6 +331,69 @@
    "options": "QC Accumulator Test"
   },
   {
+   "depends_on": "test_procedure_required",
+   "description": "The Unit Test Procedure from the QC Unit (QM-165 4.1.4). Log who performed the test; the signed procedure is filed in the record repository.",
+   "fieldname": "section_test_procedure",
+   "fieldtype": "Section Break",
+   "label": "Test Procedure and Tester"
+  },
+  {
+   "default": "0",
+   "fieldname": "test_procedure_required",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Test Procedure Required",
+   "read_only": 1
+  },
+  {
+   "description": "Who performed the test to the Unit Test Procedure: the inspector or another employee. Filled with Inspected By when left blank. Must hold the stage's Tester Skill Required or Inspector Skill Required on the Test Date.",
+   "fieldname": "tested_by",
+   "fieldtype": "Link",
+   "label": "Tested By",
+   "options": "Employee"
+  },
+  {
+   "fetch_from": "tested_by.employee_name",
+   "fieldname": "tested_by_name",
+   "fieldtype": "Data",
+   "label": "Tester Name",
+   "read_only": 1
+  },
+  {
+   "description": "Defaults to the inspection date.",
+   "fieldname": "tested_on",
+   "fieldtype": "Date",
+   "label": "Test Date"
+  },
+  {
+   "description": "Optional.",
+   "fieldname": "tester_signature",
+   "fieldtype": "Signature",
+   "label": "Tester Signature"
+  },
+  {
+   "fieldname": "cb_test_procedure",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The version of the Unit Test Procedure on the QC Unit when this inspection was completed.",
+   "fieldname": "test_procedure_generated_on",
+   "fieldtype": "Datetime",
+   "label": "Procedure Version (Generated On)",
+   "read_only": 1
+  },
+  {
+   "description": "Where the signed procedure is filed, e.g. a record repository folder or document number.",
+   "fieldname": "signed_procedure_ref",
+   "fieldtype": "Data",
+   "label": "Signed Copy Location / Doc No."
+  },
+  {
+   "fieldname": "signed_procedure",
+   "fieldtype": "Attach",
+   "label": "Signed Procedure (Scan)"
+  },
+  {
    "depends_on": "eval:(doc.proof_tests || []).length || doc.proof_stage",
    "fieldname": "section_proof",
    "fieldtype": "Section Break",
@@ -503,7 +576,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-08 21:00:00.000000",
+ "modified": "2026-12-19 23:50:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Inspection",

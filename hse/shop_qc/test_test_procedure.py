@@ -9,11 +9,13 @@ from pathlib import Path
 import frappe
 from frappe.tests import UnitTestCase
 
-from hse.shop_qc.test_procedure import build_steps, is_outdated
+from hse.shop_qc.doctype.qc_inspection.qc_inspection import test_procedure_errors, tester_skills
+from hse.shop_qc.test_procedure import build_steps, is_outdated, set_test_procedure, stamp_sign_offs
 
 HERE = Path(__file__).parent
 UNIT = json.loads((HERE / "doctype" / "qc_unit" / "qc_unit.json").read_text())
 STEP = json.loads((HERE / "doctype" / "qc_test_procedure_step" / "qc_test_procedure_step.json").read_text())
+INSPECTION = json.loads((HERE / "doctype" / "qc_inspection" / "qc_inspection.json").read_text())
 PRINT = json.loads((HERE / "print_format" / "unit_test_procedure" / "unit_test_procedure.json").read_text())
 D = frappe._dict
 
@@ -182,6 +184,52 @@ class UnitTestTestProcedure(UnitTestCase):
 		unit.pump_motor_groups[0].relief_setting_psi = 3100
 		self.assertTrue(is_outdated(unit))
 
+	def test_inspection_logs_tester_and_procedure_version(self):
+		fields = {f["fieldname"]: f for f in INSPECTION["fields"]}
+		self.assertEqual(fields["tested_by"]["options"], "Employee")
+		for name in ("tested_on", "test_procedure_generated_on", "signed_procedure_ref", "signed_procedure"):
+			self.assertIn(name, fields)
+		self.assertEqual(fields["test_procedure_generated_on"].get("read_only"), 1)
+		self.assertEqual(INSPECTION["field_order"], [f["fieldname"] for f in INSPECTION["fields"]])
+
+	def test_procedure_errors_block_completion(self):
+		current = D(test_procedure_generated_on="2026-12-19 22:00:00", test_procedure_outdated=0)
+		self.assertEqual(test_procedure_errors("U1", current, "HR-EMP-0001", "2026-12-19"), [])
+		missing = test_procedure_errors("U1", D(), "HR-EMP-0001", "2026-12-19")
+		self.assertIn("has no Test Procedure", missing[0])
+		outdated = test_procedure_errors("U1", D(current, test_procedure_outdated=1), "HR-EMP-0001", None)
+		self.assertIn("out of date", outdated[0])
+		no_tester = test_procedure_errors("U1", current, None, "2026-12-19")
+		self.assertIn("Tested By", no_tester[0])
+
+	def test_tester_skill_or_inspector_skill_qualifies(self):
+		stage = D(tester_skill="HPU Testing", required_skill="HPU Final Inspection")
+		self.assertEqual(tester_skills(stage, False), ["HPU Testing", "HPU Final Inspection"])
+		# No tester skill: checked against the inspector skill only when the shop requires skills.
+		self.assertEqual(
+			tester_skills(D(required_skill="HPU Final Inspection"), True), ["HPU Final Inspection"]
+		)
+		self.assertEqual(tester_skills(D(required_skill="HPU Final Inspection"), False), [])
+		self.assertEqual(tester_skills(D(tester_skill="HPU Testing"), False), ["HPU Testing"])
+		stage_json = json.loads((HERE / "doctype" / "qc_stage" / "qc_stage.json").read_text())
+		field = next(f for f in stage_json["fields"] if f["fieldname"] == "tester_skill")
+		self.assertEqual(field["options"], "Skill Definition")
+
+	def test_step_sign_off_is_optional_and_kept_on_regenerate(self):
+		unit = _FormUnit(make_unit())
+		set_test_procedure(unit)
+		rows = unit.test_procedure_steps
+		self.assertFalse(any(r.get("performed_by") for r in rows))  # optional
+		rows[0].update(performed_by="tester@psifla.com", signature="data:image/png;base64,AAA")
+		stamp_sign_offs(unit)
+		self.assertTrue(rows[0].signed_on)
+		set_test_procedure(unit)  # same wording: the sign-off stays
+		self.assertEqual(unit.test_procedure_steps[0].performed_by, "tester@psifla.com")
+		unit.pump_motor_groups[0].relief_setting_psi = 3100
+		set_test_procedure(unit)  # the relief step changed: its old sign-off does not carry over
+		relief = next(r for r in unit.test_procedure_steps if r.record_on == "PMG Test: Relief As-Set")
+		self.assertFalse(relief.get("performed_by"))
+
 	def test_only_power_units(self):
 		self.assertEqual(build_steps(D(product_type="Manifold", pump_motor_groups=[])), [])
 
@@ -197,3 +245,15 @@ def _group(**values):
 	unit.circuit_devices = unit.accumulators = []
 	unit.pump_motor_groups = [D(pmg_tag="PMG-1", design_flow_gpm=5, **values)]
 	return unit
+
+
+class _FormUnit(frappe._dict):
+	"""Just enough of a QC Unit document for set_test_procedure."""
+
+	def set(self, field, value):
+		self[field] = value
+
+	def append(self, field, row):
+		row = D(row)
+		row.as_dict = lambda r=row: dict(r)
+		self.setdefault(field, []).append(row)

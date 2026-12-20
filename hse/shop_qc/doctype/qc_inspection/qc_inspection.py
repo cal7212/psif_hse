@@ -348,7 +348,9 @@ class QCInspection(Document):
 		if not self.items:
 			self.set_items_from_template()
 		self.load_stage_tests()
+		self.set_test_procedure_required()
 		self.refresh_spec_limits()
+		self.refresh_pmg_limits()
 		self.refresh_hose_specs()
 		self.round_whole_numbers()
 		self.validate_photos()
@@ -595,6 +597,87 @@ class QCInspection(Document):
 					row.text_value = spec["text_value"]
 				row.unit_text_value = spec.get("unit_text_value")
 
+	def set_test_procedure_required(self):
+		"""A pump/motor group test on a power unit is performed to the unit's Test Procedure."""
+		self.test_procedure_required = int(
+			bool(
+				self.qc_unit
+				and self.is_pmg_test_stage()
+				and frappe.db.get_value("QC Unit", self.qc_unit, "product_type") == "Power Unit"
+				and frappe.db.exists("QC Pump Motor Group", {"parent": self.qc_unit, "parenttype": "QC Unit"})
+			)
+		)
+		# The inspector usually performs the test: Tested By follows Inspected By unless changed.
+		if self.test_procedure_required and self.inspected_by and not self.tested_by:
+			self.tested_by = self.inspected_by
+			self.tested_by_name = self.inspector_name
+
+	def check_test_procedure(self):
+		"""QM-165 4.1.4: the test follows the unit's current Test Procedure, and the record says who
+		performed it and which version of the procedure was used."""
+		if not self.test_procedure_required:
+			return
+		if not self.tested_on and self.inspection_date:
+			self.tested_on = getdate(self.inspection_date)
+		unit = frappe.db.get_value(
+			"QC Unit",
+			self.qc_unit,
+			["test_procedure_generated_on", "test_procedure_outdated"],
+			as_dict=True,
+		)
+		errors = test_procedure_errors(self.qc_unit, unit, self.tested_by, self.tested_on)
+		if errors:
+			frappe.throw("<br>".join(errors), title=_("Test Procedure"))
+		self.check_tester_skill()
+		self.test_procedure_generated_on = unit.test_procedure_generated_on
+		if getdate(unit.test_procedure_generated_on) > getdate(self.tested_on):
+			frappe.msgprint(
+				_(
+					"The Test Procedure on QC Unit {0} was generated on {1}, after the Test Date {2}. "
+					"Check that the test followed this version."
+				).format(
+					self.qc_unit,
+					frappe.utils.format_datetime(unit.test_procedure_generated_on),
+					frappe.utils.formatdate(self.tested_on),
+				),
+				indicator="orange",
+				alert=True,
+			)
+
+	def check_tester_skill(self):
+		"""QM-400 7.2: the tester holds the stage's Tester Skill Required, or its Inspector Skill
+		Required (an authorized inspector may test), on the test date."""
+		stage = frappe.get_cached_doc("QC Stage", self.stage)
+		skills = tester_skills(stage, shop_requires_skill(self.shop))
+		if not skills:
+			return
+		if any(active_authorization(self.tested_by, skill, self.tested_on) for skill in skills):
+			return
+		frappe.throw(
+			_(
+				"{0} has no active Skill Authorization for {1} on {2}, which testing at this stage requires."
+			).format(
+				frappe.bold(self.tested_by_name or self.tested_by),
+				_(" or ").join(frappe.bold(s) for s in skills),
+				frappe.utils.formatdate(self.tested_on),
+			),
+			title=_("Tester Not Authorized"),
+		)
+
+	def refresh_pmg_limits(self):
+		"""While in draft, keep each pump/motor group row's design values and limits in step with
+		the unit, so a setting changed after the rows were loaded is judged (and matches the Test
+		Procedure). Readings are never touched."""
+		if self.docstatus != 0 or not self.pmg_tests or not self.qc_unit:
+			return
+		specs = {r["pmg_tag"]: r for r in build_pmg_tests(self.qc_unit)}
+		for row in self.pmg_tests:
+			spec = specs.get(row.pmg_tag)
+			if not spec:
+				continue
+			for field in PMG_SPEC_FIELDS:
+				row.set(field, spec.get(field))
+
 	def refresh_hose_specs(self):
 		"""While in draft, keep each hose row's limits in step with the unit, so a spec
 		entered or corrected on the unit after the rows were loaded is picked up on save."""
@@ -704,6 +787,7 @@ class QCInspection(Document):
 		self.check_weld_record()
 		self.check_customer_spec_review()
 		self.check_witness()
+		self.check_test_procedure()
 		missing_parts.check_all_parts_present(self)
 		sub_assemblies.check_sub_assemblies(self)
 		self.check_not_already_accepted()
@@ -1739,6 +1823,59 @@ def build_hose_tests(qc_unit: str, only_tags: set | None = None) -> list[dict]:
 			}
 		)
 	return rows
+
+
+# QC PMG Test fields that come from the unit (build_pmg_tests); everything else is a reading.
+PMG_SPEC_FIELDS = (
+	"service",
+	"relief_spec",
+	"relief_set_by",
+	"compensator_spec",
+	"tolerance_psi",
+	"compensator_tolerance_psi",
+	"motor_fla",
+	"amps_max",
+	"theoretical_flow_gpm",
+	"flow_min_gpm",
+	"flow_max_gpm",
+	"temp_rise_max_f",
+	"sound_limit_db",
+	"case_flow_max_gpm",
+)
+
+
+def tester_skills(stage, shop_requires: bool) -> list[str]:
+	"""Skills any one of which qualifies the tester: the stage's Tester Skill Required and its
+	Inspector Skill Required. With no tester skill, testers are only checked when the shop
+	requires inspector skills, against the inspector skill."""
+	tester, inspector = stage.get("tester_skill"), stage.get("required_skill")
+	if tester:
+		return [s for s in (tester, inspector) if s]
+	return [inspector] if inspector and shop_requires else []
+
+
+def test_procedure_errors(qc_unit: str, unit, tested_by, tested_on) -> list[str]:
+	"""Why a pump/motor group test cannot be completed against the unit's Test Procedure."""
+	errors = []
+	if not unit or not unit.get("test_procedure_generated_on"):
+		errors.append(
+			_(
+				"QC Unit {0} has no Test Procedure. Generate it in the unit's Test Procedure section "
+				"and test to it."
+			).format(qc_unit)
+		)
+	elif unit.get("test_procedure_outdated"):
+		errors.append(
+			_(
+				"The Test Procedure on QC Unit {0} is out of date: a pump / motor group, device or "
+				"setting changed. Generate it again and test to the new version."
+			).format(qc_unit)
+		)
+	if not tested_by:
+		errors.append(_("Enter Tested By: who performed the test to the Test Procedure."))
+	if tested_on and getdate(tested_on) > getdate():
+		errors.append(_("Test Date cannot be in the future."))
+	return errors
 
 
 def build_pmg_tests(qc_unit, only_tags: set | None = None) -> list[dict]:

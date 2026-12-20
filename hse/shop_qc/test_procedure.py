@@ -18,6 +18,7 @@ RELIEF_SEARCH_MARGIN_PCT = 10  # how far the compensator may be raised past the 
 MOTOR_CURRENT = "Motor Current"
 VOLTAGE_TOLERANCE_PCT = 10  # NEMA MG 1 running voltage range
 STEP_FIELDS = ("circuit", "step", "setpoint", "acceptance", "record_on")
+SIGN_OFF_FIELDS = ("performed_by", "signature", "signed_on")
 
 
 def psi(value) -> str:
@@ -539,10 +540,17 @@ def is_outdated(unit) -> bool:
 
 
 def set_test_procedure(unit):
-	"""Replace the generated steps; hand-added steps are kept after them."""
+	"""Replace the generated steps; hand-added steps are kept after them. A step whose wording is
+	unchanged keeps its sign-off (Performed By, Signature)."""
 	manual = [r.as_dict() for r in unit.get("test_procedure_steps") or [] if not r.generated]
+	signed = {
+		step_key(r): {f: r.get(f) for f in SIGN_OFF_FIELDS}
+		for r in unit.get("test_procedure_steps") or []
+		if r.generated and (r.get("performed_by") or r.get("signature"))
+	}
 	unit.set("test_procedure_steps", [])
 	for row in build_steps(unit):
+		row.update(signed.get(step_key(row)) or {})
 		unit.append("test_procedure_steps", row)
 	for row in manual:
 		for f in ("name", "idx", "parent", "parentfield", "parenttype", "doctype"):
@@ -554,8 +562,22 @@ def set_test_procedure(unit):
 
 
 def validate_unit(unit):
-	"""Flag a procedure whose generated steps no longer match the unit (QC Unit validate)."""
+	"""Flag a procedure whose generated steps no longer match the unit (QC Unit validate), and
+	stamp optional step sign-offs."""
 	unit.test_procedure_outdated = 1 if is_outdated(unit) else 0
+	stamp_sign_offs(unit)
+
+
+def stamp_sign_offs(unit):
+	"""Signed On is set when a step gets a signature (or Performed By) and cleared when both are
+	removed. Performed By defaults to the user who signs."""
+	for row in unit.get("test_procedure_steps") or []:
+		if row.get("signature") and not row.get("performed_by"):
+			row.performed_by = frappe.session.user
+		if row.get("performed_by") or row.get("signature"):
+			row.signed_on = row.get("signed_on") or now_datetime()
+		else:
+			row.signed_on = None
 
 
 @frappe.whitelist(methods=["POST"])

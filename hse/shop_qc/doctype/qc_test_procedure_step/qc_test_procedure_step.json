@@ -11,6 +11,9 @@
   "setpoint",
   "acceptance",
   "record_on",
+  "performed_by",
+  "signature",
+  "signed_on",
   "generated"
  ],
  "fields": [
@@ -24,7 +27,7 @@
    "description": "PMG tag, a circuit name such as ACC, Setup or Final."
   },
   {
-   "columns": 4,
+   "columns": 3,
    "fieldname": "step",
    "fieldtype": "Small Text",
    "in_list_view": 1,
@@ -56,6 +59,27 @@
    "label": "Record On",
    "read_only_depends_on": "eval:doc.generated",
    "description": "Where the result is entered on the QC Inspection."
+  },
+  {
+   "columns": 1,
+   "description": "Optional: who performed this step.",
+   "fieldname": "performed_by",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Performed By",
+   "options": "User"
+  },
+  {
+   "description": "Optional.",
+   "fieldname": "signature",
+   "fieldtype": "Signature",
+   "label": "Signature"
+  },
+  {
+   "fieldname": "signed_on",
+   "fieldtype": "Datetime",
+   "label": "Signed On",
+   "read_only": 1
   },
   {
    "default": "0",
