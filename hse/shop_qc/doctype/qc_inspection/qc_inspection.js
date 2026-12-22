@@ -438,10 +438,13 @@ frappe.ui.form.on("QC PMG Test", {
 	fluid_temp_begin_f: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
 	fluid_temp_end_f: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
 	sound_level_db: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
-	motor_amps: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
+	amps_l1: (frm, cdt, cdn) => set_amps(cdt, cdn),
+	amps_l2: (frm, cdt, cdn) => set_amps(cdt, cdn),
+	amps_l3: (frm, cdt, cdn) => set_amps(cdt, cdn),
 	case_flow_gpm: (frm, cdt, cdn) => evaluate_pmg_row(cdt, cdn),
 	motor_amps(frm, cdt, cdn) {
 		const r = locals[cdt][cdn];
+		evaluate_pmg_row(cdt, cdn);
 		if (flt(r.motor_fla) && flt(r.motor_amps) > flt(r.motor_fla)) {
 			frappe.show_alert(
 				{
@@ -458,6 +461,34 @@ frappe.ui.form.on("QC PMG Test", {
 	},
 });
 
+// Mirrors set_amps() in qc_inspection.py: Running Amps is the highest leg, and the imbalance is
+// the largest leg's difference from the average as a % of the average.
+const AMPS_IMBALANCE_MAX_PCT = 5;
+function set_amps(cdt, cdn) {
+	const r = locals[cdt][cdn];
+	const legs = (cint(r.phases) === 1 ? [r.amps_l1] : [r.amps_l1, r.amps_l2, r.amps_l3])
+		.map(flt)
+		.filter((a) => a);
+	let imbalance = null;
+	if (legs.length === 3) {
+		const avg = legs.reduce((a, b) => a + b, 0) / 3;
+		imbalance =
+			Math.round((Math.max(...legs.map((a) => Math.abs(a - avg))) / avg) * 1000) / 10;
+	}
+	Promise.all([
+		frappe.model.set_value(cdt, cdn, "amps_imbalance_pct", imbalance),
+		frappe.model.set_value(cdt, cdn, "motor_amps", legs.length ? Math.max(...legs) : null),
+	]).then(() => evaluate_pmg_row(cdt, cdn));
+}
+
+// Mirrors pmg_readings_missing(): every leg once any leg is entered; a row recorded before legs
+// were added keeps its single Running Amps reading.
+function amps_complete(r) {
+	const legs = cint(r.phases) === 1 ? [r.amps_l1] : [r.amps_l1, r.amps_l2, r.amps_l3];
+	if (!flt(r.amps_l1) && !flt(r.amps_l2) && !flt(r.amps_l3)) return Boolean(flt(r.motor_amps));
+	return legs.every((a) => flt(a));
+}
+
 // Mirrors pmg_limit_failures() in qc_inspection.py.
 function pmg_limit_failed(r) {
 	const flow = flt(r.actual_flow_gpm);
@@ -473,6 +504,7 @@ function pmg_limit_failed(r) {
 				flt(r.sound_limit_db) &&
 				flt(r.sound_level_db) > flt(r.sound_limit_db)) ||
 			(flt(r.motor_amps) && flt(r.amps_max) && flt(r.motor_amps) > flt(r.amps_max)) ||
+			flt(r.amps_imbalance_pct) > AMPS_IMBALANCE_MAX_PCT ||
 			(flt(r.case_flow_gpm) &&
 				flt(r.case_flow_max_gpm) &&
 				flt(r.case_flow_gpm) > flt(r.case_flow_max_gpm))
@@ -502,7 +534,7 @@ function evaluate_pmg_row(cdt, cdn) {
 			r.rotation_verified &&
 			pairs.every(([s, a]) => !s || a) &&
 			(!needs_flow || flt(r.actual_flow_gpm)) &&
-			(!flt(r.amps_max) || flt(r.motor_amps)) &&
+			(!flt(r.amps_max) || amps_complete(r)) &&
 			(!flt(r.case_flow_max_gpm) || flt(r.case_flow_gpm));
 		result = complete
 			? pairs.every(([s, a, t]) => !s || Math.abs(a - s) <= t)

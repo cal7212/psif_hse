@@ -23,6 +23,9 @@ from hse.shop_qc.doctype.qc_inspection.qc_inspection import (
 	evaluate_proof,
 	get_stage_test_rows,
 	parse_number,
+	pmg_limit_failures,
+	pmg_readings_missing,
+	set_amps,
 	set_cancel_reason,
 )
 from hse.shop_qc.doctype.qc_unit.qc_unit import (
@@ -197,6 +200,44 @@ class UnitTestQCInspection(UnitTestCase):
 		self.assertEqual(evaluate_pmg(frappe._dict(row, case_flow_gpm=2.5)), FAIL)
 		# over a design limit fails even where the settings have no tolerance
 		self.assertEqual(evaluate_pmg(frappe._dict(row, tolerance_psi=0, motor_amps=60)), FAIL)
+
+	def test_pmg_amps_on_three_legs_and_imbalance(self):
+		"""Running amps are recorded on each leg; the highest is judged against FLA x service factor
+		and the imbalance (largest leg's difference from the average) fails over 5%."""
+		row = frappe._dict(
+			relief_spec=3000,
+			tolerance_psi=90,
+			nameplate_verified="Yes",
+			rotation_verified="Yes",
+			relief_as_set=3000,
+			amps_max=57.5,
+			phases=3,
+			amps_l1=50,
+		)
+		set_amps(row)
+		self.assertEqual(row.motor_amps, 50)
+		self.assertEqual(pmg_readings_missing(row), ["amps_l2", "amps_l3"])
+		self.assertEqual(evaluate_pmg(row), "")
+		row.update(amps_l2=51, amps_l3=52)
+		set_amps(row)
+		self.assertEqual((row.motor_amps, row.amps_imbalance_pct), (52, 2.0))
+		self.assertEqual(evaluate_pmg(row), PASS)
+		row.update(amps_l3=56)  # average 52.3, largest difference 3.7 = 7.0%
+		set_amps(row)
+		self.assertEqual(row.amps_imbalance_pct, 7.0)
+		self.assertIn("current imbalance over 5%", pmg_limit_failures(row))
+		self.assertEqual(evaluate_pmg(row), FAIL)
+		# Single phase: L1 only, no imbalance.
+		single = frappe._dict(row, phases=1, amps_l1=55, amps_l2=0, amps_l3=0)
+		set_amps(single)
+		self.assertEqual((single.motor_amps, single.amps_imbalance_pct), (55, None))
+		self.assertEqual(pmg_readings_missing(single), [])
+		self.assertEqual(evaluate_pmg(single), PASS)
+		# A row recorded before legs keeps its single reading.
+		legacy = frappe._dict(row, amps_l1=0, amps_l2=0, amps_l3=0, motor_amps=55)
+		set_amps(legacy)
+		self.assertEqual(legacy.motor_amps, 55)
+		self.assertEqual(pmg_readings_missing(legacy), [])
 
 	def test_hose_evaluation(self):
 		row = frappe._dict(

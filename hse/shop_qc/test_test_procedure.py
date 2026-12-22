@@ -18,6 +18,7 @@ STEP = json.loads((HERE / "doctype" / "qc_test_procedure_step" / "qc_test_proced
 INSPECTION = json.loads((HERE / "doctype" / "qc_inspection" / "qc_inspection.json").read_text())
 PRINT = json.loads((HERE / "print_format" / "unit_test_procedure" / "unit_test_procedure.json").read_text())
 D = frappe._dict
+FLOW = "PMG Test: Test Pressure, Actual Flow, Running Amps L1 / L2 / L3, Voltage at Motor"
 
 
 def make_unit() -> frappe._dict:
@@ -92,7 +93,7 @@ class UnitTestTestProcedure(UnitTestCase):
 		relief_only = build_steps(_group(pump_type="Gear", relief_setting_psi=1200))
 		self.assertTrue(any(s["record_on"] == "PMG Test: Relief As-Set" for s in relief_only))
 		self.assertFalse(any(s["record_on"] == "PMG Test: Compensator As-Set" for s in relief_only))
-		flow = step(relief_only, "PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor")
+		flow = step(relief_only, FLOW)
 		self.assertEqual(flow["setpoint"], "Below 1,200 psi")  # max operating would open the relief
 
 		comp_only = build_steps(_group(pump_type="Variable Piston", compensator_setting_psi=1500))
@@ -103,7 +104,7 @@ class UnitTestTestProcedure(UnitTestCase):
 		unit = make_unit()
 		unit.pump_motor_groups[0].motor_voltage = "460"
 		steps = build_steps(unit)
-		load = step(steps, "PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor")
+		load = step(steps, FLOW)
 		self.assertIn("Voltage 414 to 506 V", load["acceptance"])
 		start = next(s for s in steps if s["step"].startswith("Start the motor"))
 		self.assertNotIn("voltage", start["step"].lower())
@@ -117,29 +118,44 @@ class UnitTestTestProcedure(UnitTestCase):
 
 	def test_relief_set_by_motor_current(self):
 		unit = _group(pump_type="Gear", relief_setting_psi=1200, relief_set_by="Motor Current", motor_fla=7.2)
-		relief = step(build_steps(unit), "PMG Test: Relief As-Set, Running Amps")
+		relief = step(build_steps(unit), "PMG Test: Relief As-Set")
 		self.assertEqual(relief["setpoint"], "7.2 A; not over 1,200 psi")
 		self.assertIn("by motor current", relief["step"])
 
-	def test_volume_stop_by_flow_then_current_checked(self):
+	def test_current_recorded_once_on_every_leg(self):
 		unit = make_unit()
 		unit.pump_motor_groups[0].max_volume_stop_amps = 60
 		steps = build_steps(unit)
-		check = next(s for s in steps if s["step"].startswith("Check motor current at the max volume stop"))
-		self.assertEqual(check["acceptance"], "Not over 60 A")
-		# Current needs pressure: checked after the relief and compensator are set.
-		self.assertGreater(steps.index(check), steps.index(step(steps, "PMG Test: Compensator As-Set")))
+		amps_rows = [s for s in steps if "Running Amps" in (s["record_on"] or "")]
+		self.assertEqual(amps_rows, [step(steps, FLOW)])
+		flow = amps_rows[0]
+		self.assertIn("L1, L2 and L3", flow["step"])
+		self.assertIn("Highest leg not over 66.7 A", flow["acceptance"])
+		self.assertIn("Imbalance not over 5%", flow["acceptance"])
+		self.assertIn("about 60 A (volume stop)", flow["setpoint"])
+		self.assertIn("do not move the stop", flow["step"])
+		# Read after the relief and compensator are set.
+		self.assertGreater(steps.index(flow), steps.index(step(steps, "PMG Test: Compensator As-Set")))
+
+	def test_single_phase_records_l1_only(self):
+		unit = make_unit()
+		unit.phase = "1"
+		flow = step(
+			build_steps(unit), "PMG Test: Test Pressure, Actual Flow, Running Amps L1, Voltage at Motor"
+		)
+		self.assertNotIn("Imbalance", flow["acceptance"])
+		self.assertIn("running amps on L1 ", flow["step"])
 
 	def test_volume_stop_by_current_only(self):
 		unit = _without_stop()
 		unit.pump_motor_groups[0].max_volume_stop_amps = 50
 		steps = build_steps(unit)
-		stop = step(steps, "PMG Test: Running Amps, Actual Flow")
+		stop = next(s for s in steps if s["step"].startswith("Set the max volume stop by motor current"))
 		self.assertEqual(stop["setpoint"], "50 A, Below 2,750 psi")
 		self.assertEqual(stop["acceptance"], "At the setpoint; not over 66.7 A")
+		self.assertFalse(stop["record_on"])  # current is recorded once, at the flow reading
 		# Flow follows the current, so it is recorded, not judged.
-		flow = step(steps, "PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor")
-		self.assertTrue(flow["acceptance"].startswith("Record flow"))
+		self.assertTrue(step(steps, FLOW)["acceptance"].startswith("Record flow"))
 
 	def test_components_described_without_brand_or_part_number(self):
 		unit = make_unit()

@@ -97,6 +97,8 @@ PMG_FLOW_MINUS_PCT = 5
 PMG_FLOW_PLUS_PCT = 10
 PMG_TEMP_RISE_MAX_F = 40
 PMG_SOUND_LIMIT_DB = 85  # when the unit's Noise Level Limit has no number in it
+AMPS_IMBALANCE_MAX_PCT = 5  # current imbalance across the three legs (PSIF test limit)
+AMPS_LEGS = ("amps_l1", "amps_l2", "amps_l3")
 
 
 def _changed(field: str, new, old) -> bool:
@@ -172,14 +174,38 @@ def pmg_limit_failures(row) -> list[str]:
 	sound = flt(row.sound_level_db)
 	if sound and flt(row.sound_limit_db) and sound > flt(row.sound_limit_db):
 		failures.append(_("sound level over {0} dB").format(f"{flt(row.sound_limit_db):g}"))
-	# QM-165 A.4: amps and case flow against the unit's design data.
+	# QM-165 A.4: amps (highest leg) and case flow against the unit's design data.
 	amps = flt(row.get("motor_amps"))
 	if amps and flt(row.get("amps_max")) and amps > flt(row.amps_max):
 		failures.append(_("motor amps over {0} A").format(f"{flt(row.amps_max):g}"))
+	if flt(row.get("amps_imbalance_pct")) > AMPS_IMBALANCE_MAX_PCT:
+		failures.append(_("current imbalance over {0}%").format(AMPS_IMBALANCE_MAX_PCT))
 	case = flt(row.get("case_flow_gpm"))
 	if case and flt(row.get("case_flow_max_gpm")) and case > flt(row.case_flow_max_gpm):
 		failures.append(_("case flow over {0} GPM").format(f"{flt(row.case_flow_max_gpm):g}"))
 	return failures
+
+
+def phase_count(row) -> int:
+	return 1 if cint(row.get("phases")) == 1 else 3
+
+
+def set_amps(row):
+	"""Running amps are recorded on each leg (one on a single-phase motor). Running Amps is the
+	highest leg, the one judged against FLA x service factor, and the imbalance is the largest
+	leg's difference from the average, as a percentage of the average. A row with no legs keeps
+	the single reading recorded before legs were added."""
+	legs = [flt(row.get(f)) for f in AMPS_LEGS[: phase_count(row)]]
+	entered = [a for a in legs if a]
+	if not entered:
+		row.amps_imbalance_pct = None
+		return
+	row.motor_amps = max(entered)
+	if len(entered) == 3:
+		avg = sum(entered) / 3
+		row.amps_imbalance_pct = round(max(abs(a - avg) for a in entered) / avg * 100, 1)
+	else:
+		row.amps_imbalance_pct = None
 
 
 def pmg_readings_missing(row) -> list[str]:
@@ -187,8 +213,10 @@ def pmg_readings_missing(row) -> list[str]:
 	missing = []
 	if (flt(row.flow_min_gpm) or flt(row.flow_max_gpm)) and not flt(row.actual_flow_gpm):
 		missing.append("actual_flow_gpm")
-	if flt(row.get("amps_max")) and not flt(row.get("motor_amps")):
-		missing.append("motor_amps")
+	if flt(row.get("amps_max")):
+		legs = AMPS_LEGS[: phase_count(row)]
+		if any(flt(row.get(f)) for f in AMPS_LEGS) or not flt(row.get("motor_amps")):
+			missing += [f for f in legs if not flt(row.get(f))]
 	if flt(row.get("case_flow_max_gpm")) and not flt(row.get("case_flow_gpm")):
 		missing.append("case_flow_gpm")
 	return missing
@@ -766,6 +794,7 @@ class QCInspection(Document):
 
 	def evaluate_pmg_tests(self):
 		for row in self.pmg_tests:
+			set_amps(row)
 			if row.result == NA:
 				continue
 			result = evaluate_pmg(row)
@@ -919,11 +948,9 @@ class QCInspection(Document):
 			if row.result != NA and flow_needed and not flt(row.actual_flow_gpm):
 				errors.append(_("{0}: enter the actual flow.").format(tag))
 			if row.result != NA:
-				for field in ("motor_amps", "case_flow_gpm"):
-					if field in pmg_readings_missing(row):
-						errors.append(
-							_("{0}: enter the {1}.").format(tag, _(row.meta.get_label(field)).lower())
-						)
+				for field in pmg_readings_missing(row):
+					if field in (*AMPS_LEGS, "case_flow_gpm"):
+						errors.append(_("{0}: enter the {1}.").format(tag, _(row.meta.get_label(field))))
 			if not row.result:
 				errors.append(_("{0}: select the result.").format(tag))
 			elif row.result == FAIL and not cstr(row.finding).strip():
@@ -1856,6 +1883,7 @@ PMG_SPEC_FIELDS = (
 	"compensator_tolerance_psi",
 	"motor_fla",
 	"amps_max",
+	"phases",
 	"theoretical_flow_gpm",
 	"flow_min_gpm",
 	"flow_max_gpm",
@@ -1917,6 +1945,7 @@ def build_pmg_tests(qc_unit, only_tags: set | None = None) -> list[dict]:
 			continue
 		row = {
 			"pmg_tag": g.pmg_tag,
+			"phases": 1 if cstr(unit.get("phase")).strip() == "1" else 3,
 			"service": g.service,
 			"relief_spec": g.relief_setting_psi,
 			"relief_set_by": g.get("relief_set_by") or "Pressure",

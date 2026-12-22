@@ -287,26 +287,10 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 				"Set the max volume stop by motor current: open the load valve, then close it to load the "
 				"pump{0}. Loosen the stop's jam nut and turn the stop screw in (CW reduces displacement) "
 				"until running amps on the highest leg read the setpoint. Tighten the jam nut, mark the "
-				"adjustment and read the flow."
+				"adjustment."
 			).format(stop_load_text),
 			setpoint=join(f"{num(stop_amps)} A", stop_load_setpoint),
 			acceptance=_("At the setpoint; not over {0}").format(amps_text),
-			record_on=_("PMG Test: Running Amps, Actual Flow"),
-		)
-	elif stop_gpm:
-		target = stop_amps or max_amps
-		steps.add(
-			tag,
-			_(
-				"Check motor current at the max volume stop: open the load valve, then close it to load the "
-				"pump{0}. Read running amps on each leg. If they are over the limit, do not move the stop; "
-				"report to the Production Manager (the flow setting and motor size disagree)."
-			).format(stop_load_text),
-			setpoint=join(stop_amps and f"{num(stop_amps)} A", stop_load_setpoint),
-			acceptance=_("Not over {0} A").format(num(target))
-			if target
-			else _("Not over the max motor amps"),
-			record_on=_("PMG Test: Running Amps"),
 		)
 
 	for d in devices:
@@ -314,24 +298,41 @@ def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
 	for a in accumulators:
 		accumulator_charge_steps(steps, tag, a, tag, comp or relief)
 
+	# Running amps are recorded once, here, on every leg. Settings made by current above are
+	# adjusted to the reading but not recorded.
+	from hse.shop_qc.doctype.qc_inspection.qc_inspection import AMPS_IMBALANCE_MAX_PCT
+
+	three_phase = cstr(unit.get("phase")).strip() != "1"
+	legs = _("L1, L2 and L3") if three_phase else _("L1")
+	stop_note = (
+		_(
+			" If the amps are over the limit with the max volume stop set, do not move the stop; report "
+			"to the Production Manager (the flow setting and motor size disagree)."
+		)
+		if stop_gpm or stop_amps
+		else ""
+	)
 	steps.add(
 		tag,
 		_(
 			"Flow, amps and voltage: open the load valve, then close it to load the pump to the test "
-			"pressure{0}. At full motor speed, read flow, running amps (each leg) and the voltage at the "
-			"motor terminals (each phase pair)."
-		).format(load_text),
-		setpoint=load_setpoint,
+			"pressure{0}. At full motor speed, read flow, running amps on {1} and the voltage at the "
+			"motor terminals (each phase pair).{2}"
+		).format(load_text, legs, stop_note),
+		setpoint=join(load_setpoint, stop_amps and _("about {0} A (volume stop)").format(num(stop_amps))),
 		acceptance="; ".join(
 			x
 			for x in (
 				flow_acceptance(lim, new_build),
-				max_amps and _("Amps not over {0} A (FLA x service factor)").format(num(max_amps)),
+				max_amps and _("Highest leg not over {0} A (FLA x service factor)").format(num(max_amps)),
+				three_phase and _("Imbalance not over {0}%").format(AMPS_IMBALANCE_MAX_PCT),
 				voltage_acceptance(g.motor_voltage),
 			)
 			if x
 		),
-		record_on=_("PMG Test: Test Pressure, Actual Flow, Running Amps, Voltage at Motor"),
+		record_on=_("PMG Test: Test Pressure, Actual Flow, Running Amps {0}, Voltage at Motor").format(
+			"L1 / L2 / L3" if three_phase else "L1"
+		),
 	)
 	if new_build:
 		steps.add(
@@ -401,7 +402,7 @@ def relief_step(steps: Steps, tag, relief, tol, by_current, amps_text, max_amps,
 			).format(start, hold),
 			setpoint=_("{0}; not over {1}").format(amps_text, psi(relief)),
 			acceptance=_("Amps not over {0}; relief not over {1}").format(amps_text, psi(relief + flt(tol))),
-			record_on=_("PMG Test: Relief As-Set, Running Amps"),
+			record_on=_("PMG Test: Relief As-Set"),
 		)
 		return
 	steps.add(
