@@ -79,6 +79,7 @@ class UnitTestShopQCDashboard(UnitTestCase):
 		linked = {i["link_to"] for i in sidebar["items"] if i["type"] == "Link"}
 		self.assertIn("QC Unit Build Status", linked)
 		self.assertIn("QC Inspection Template", linked)
+		self.assertIn("QC Test Procedure Template", linked)
 
 	def test_custom_cards_call_whitelisted_methods(self):
 		for card in _files("number_card"):

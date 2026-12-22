@@ -122,7 +122,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Templates",
-   "link_count": 3,
+   "link_count": 4,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -134,6 +134,17 @@
    "label": "QC Inspection Template",
    "link_count": 0,
    "link_to": "QC Inspection Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "QC Test Procedure Template",
+   "link_count": 0,
+   "link_to": "QC Test Procedure Template",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -267,7 +278,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-12-22 14:20:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "Shop QC",
