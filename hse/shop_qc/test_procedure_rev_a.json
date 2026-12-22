@@ -1,0 +1,215 @@
+{
+ "template_name": "Power Unit Test",
+ "revision": "A",
+ "product_type": "Power Unit",
+ "purpose": "Step-by-step test of a power unit: pressure settings, flow, motor current and voltage, heat run, sound, leaks, functions and proof test (QM-165 4.1.4, A.4). Setpoints and limits come from the unit's Pump / Motor Groups, Adjustable Devices and Accumulators; the generated procedure on the QC Unit gives the values for that unit.",
+ "steps": [
+  {
+   "step_key": "setup.jha",
+   "step": "Review the test bench JHA and wear the required PPE. Keep clear of pressurized lines and rotating parts while the unit runs."
+  },
+  {
+   "step_key": "setup.schematics",
+   "step": "Review the hydraulic and electrical schematics. Confirm the build package is released and the Pre-Test Preparation stage is Accepted.",
+   "setpoint": "{% if drawing_rev %}Drawing / Rev {{ drawing_rev }}{% endif %}",
+   "acceptance": "Released at the current revision"
+  },
+  {
+   "step_key": "setup.fill",
+   "step": "Fill the reservoir to the operating level. Confirm the unit was flushed to the target cleanliness.",
+   "setpoint": "{{ join(fluid, cleanliness and 'ISO ' ~ cleanliness) }}",
+   "acceptance": "Level at sight gauge; cleanliness within target"
+  },
+  {
+   "step_key": "setup.instruments",
+   "step": "Install a calibrated pressure gauge at each pump outlet, a flowmeter on the outlet of the group under test (and on the case drain where a limit is given), a clamp-on ammeter on the motor leads, a thermometer at the reservoir and a sound level meter.",
+   "acceptance": "Every instrument in calibration",
+   "record_on": "Test Equipment; instrument fields on each PMG test row"
+  },
+  {
+   "step_key": "setup.supply",
+   "step": "Connect the supply and verify voltage at the starter and at the control circuit.",
+   "setpoint": "{{ join(voltage and voltage ~ ' V', phase and phase ~ ' phase', hz and hz ~ ' Hz', control_voltage and 'control ' ~ control_voltage) }}",
+   "acceptance": "Matches nameplates"
+  },
+  {
+   "step_key": "setup.prestart",
+   "step": "Before the first start: open every load / test valve fully{% if has_relief %}; back each relief valve out (CCW) to minimum{% endif %}{% if has_compensator %}; back each compensator out (CCW) to minimum{% endif %}{% if has_volume_stop %}; back each max volume stop out to full displacement{% endif %}{% if has_devices %}; set each adjustable circuit device to its minimum (vented) setting{% endif %}.",
+   "acceptance": "Pump starts unloaded"
+  },
+  {
+   "step_key": "pmg.nameplate",
+   "step": "{{ tag }}{% if service %} ({{ service }}){% endif %}: verify the motor and pump nameplates against the unit design data.",
+   "setpoint": "{{ nameplate }}",
+   "acceptance": "Nameplates match",
+   "record_on": "PMG Test: Nameplates Match"
+  },
+  {
+   "step_key": "pmg.max_amps",
+   "step": "Determine the max motor amps: read the full load amps (FLA) and service factor (SF) from the motor nameplate at the connected voltage (not the catalog), and multiply FLA x SF. Use a calibrated clamp-on ammeter, read every leg and use the highest for every current check below. If the supply voltage at the motor is below the nameplate voltage, amps run higher: never go over this limit.",
+   "setpoint": "{% if max_amps %}{{ max_amps }} A (FLA {{ fla }} x SF {{ service_factor }}){% endif %}",
+   "acceptance": "{% if max_amps %}Matches the Amps Limit on the PMG test row{% else %}Enter FLA and SF on the QC Unit before testing{% endif %}",
+   "record_on": "PMG Test: Amps Limit, Amps Instrument"
+  },
+  {
+   "step_key": "acc.rating",
+   "step": "Verify the nameplate of the {{ accumulator }}: its maximum working pressure must not be below the relief setting that protects this circuit.",
+   "setpoint": "{{ join(rated and 'Rated ' ~ rated, protecting_relief and 'relief ' ~ protecting_relief, sep='; ') }}",
+   "acceptance": "Rating at or above the relief setting",
+   "record_on": "Accumulators: Rating Verified"
+  },
+  {
+   "step_key": "acc.precharge",
+   "step": "Check the pre-charge of the {{ accumulator }} before the circuit is charged: system at 0 psi, accumulator isolated and discharged. Use a charging kit and dry nitrogen only, never air or oxygen. If it is low, charge to the setpoint; if high, vent nitrogen. Let the temperature settle and read again.",
+   "setpoint": "{% if precharge %}{{ precharge }}{% if precharge_tolerance %} ± {{ precharge_tolerance }} psi{% endif %}{% endif %}",
+   "acceptance": "{% if not precharge %}Record{% elif precharge_tolerance %}Within ± {{ precharge_tolerance }} psi{% else %}At the setpoint{% endif %}",
+   "record_on": "Accumulators: Actual Pre-Charge"
+  },
+  {
+   "step_key": "pmg.rotation",
+   "step": "Jog the motor and check pump rotation from the shaft end.",
+   "setpoint": "{{ rotation }}",
+   "acceptance": "Rotation correct",
+   "record_on": "PMG Test: Rotation Correct"
+  },
+  {
+   "step_key": "pmg.prime",
+   "step": "Start the motor with the load valve open. Run unloaded until the pump is primed and air is bled from the circuit. Check for noise and leaks.",
+   "acceptance": "Steady pressure and flow; no leaks"
+  },
+  {
+   "step_key": "pmg.stop_by_flow",
+   "step": "Set the max volume stop by flow: with the load valve open and pressure below the compensator setting, read the flowmeter at rated motor speed. Loosen the stop's jam nut and turn the stop screw in (CW reduces displacement) until the flowmeter reads the setpoint. Tighten the jam nut and mark the adjustment.",
+   "setpoint": "{{ stop_gpm }} GPM{% if rpm %} at {{ rpm }} RPM{% endif %}",
+   "acceptance": "{% if judge_flow %}Flow {{ flow_min }} to {{ flow_max }} GPM{% else %}Record flow{% endif %}",
+   "record_on": "PMG Test: Actual Flow"
+  },
+  {
+   "step_key": "pmg.raise_compensator",
+   "step": "Set the relief valve above the compensator. Close the load valve slowly to dead-head the pump. Loosen the compensator jam nut and turn the compensator in (CW) slowly until the pressure stops rising and the relief valve passes flow. Do not go above the limit shown.{% if relief_by_pressure %} Watch running amps while pressure rises; if they reach {{ amps_limit }} before the setpoint, stop and report to the Production Manager.{% endif %}",
+   "setpoint": "Above {{ relief }}, not over {{ relief_search_max }}",
+   "acceptance": "Relief valve opens (pressure stops rising)"
+  },
+  {
+   "step_key": "pmg.relief_dead_headed",
+   "step": "Set the relief valve. Loosen the jam nut and adjust the relief (CW raises) to the setpoint. Tighten the jam nut. Open and close the load valve three times and re-read the cracking pressure. Watch running amps; if they reach {{ amps_limit }} before the setpoint, stop and report to the Production Manager.",
+   "setpoint": "{{ relief }}{% if relief_tolerance %} ± {{ relief_tolerance }} psi{% endif %}",
+   "acceptance": "{% if relief_tolerance %}Within ± {{ relief_tolerance }} psi{% else %}At the setpoint{% endif %}",
+   "record_on": "PMG Test: Relief As-Set"
+  },
+  {
+   "step_key": "pmg.relief_current_dead_headed",
+   "step": "Set the relief valve by motor current. Loosen the jam nut and turn the relief in (CW) slowly while watching running amps on the highest leg. Stop when the amps reach the setpoint or the pressure reaches the relief design maximum, whichever comes first. Tighten the jam nut. Open and close the load valve three times and re-read amps and pressure.",
+   "setpoint": "{{ amps_limit }}; not over {{ relief }}",
+   "acceptance": "Amps not over {{ amps_limit }}; relief not over {{ relief_max }}",
+   "record_on": "PMG Test: Relief As-Set"
+  },
+  {
+   "step_key": "pmg.compensator",
+   "step": "Set the compensator. With the load valve still closed, turn the compensator out (CCW) until the gauge reads the setpoint. Tighten the jam nut. Confirm the pump destrokes and the relief valve no longer passes flow (relief return line stays cool).",
+   "setpoint": "{{ compensator }}{% if compensator_tolerance %} ± {{ compensator_tolerance }} psi{% endif %}",
+   "acceptance": "{% if compensator_tolerance %}Within ± {{ compensator_tolerance }} psi{% else %}At the setpoint{% endif %}; below the relief setting",
+   "record_on": "PMG Test: Compensator As-Set"
+  },
+  {
+   "step_key": "pmg.relief",
+   "step": "Set the relief valve. Close the load valve slowly so all flow passes over the relief. Loosen the jam nut and adjust the relief (CW raises) to the setpoint. Tighten the jam nut. Open and close the load valve three times and re-read the cracking pressure. Do not hold the pump over relief longer than needed to read the gauge. Watch running amps; if they reach {{ amps_limit }} before the setpoint, stop and report to the Production Manager.",
+   "setpoint": "{{ relief }}{% if relief_tolerance %} ± {{ relief_tolerance }} psi{% endif %}",
+   "acceptance": "{% if relief_tolerance %}Within ± {{ relief_tolerance }} psi{% else %}At the setpoint{% endif %}",
+   "record_on": "PMG Test: Relief As-Set"
+  },
+  {
+   "step_key": "pmg.relief_current",
+   "step": "Set the relief valve by motor current. Close the load valve slowly so all flow passes over the relief. Loosen the jam nut and turn the relief in (CW) slowly while watching running amps on the highest leg. Stop when the amps reach the setpoint or the pressure reaches the relief design maximum, whichever comes first. Tighten the jam nut. Open and close the load valve three times and re-read amps and pressure. Do not hold the pump over relief longer than needed to read the gauge.",
+   "setpoint": "{{ amps_limit }}; not over {{ relief }}",
+   "acceptance": "Amps not over {{ amps_limit }}; relief not over {{ relief_max }}",
+   "record_on": "PMG Test: Relief As-Set"
+  },
+  {
+   "step_key": "pmg.compensator_only",
+   "step": "Set the compensator. This group has no relief setting on the unit, so raise pressure slowly and stop at the setpoint. Close the load valve slowly, loosen the compensator jam nut and turn it in (CW raises) until the gauge reads the setpoint. Tighten the jam nut and confirm the pump destrokes. Watch running amps while pressure rises; if they reach {{ amps_limit }} before the setpoint, stop and report to the Production Manager.",
+   "setpoint": "{{ compensator }}{% if compensator_tolerance %} ± {{ compensator_tolerance }} psi{% endif %}",
+   "acceptance": "{% if compensator_tolerance %}Within ± {{ compensator_tolerance }} psi{% else %}At the setpoint{% endif %}",
+   "record_on": "PMG Test: Compensator As-Set"
+  },
+  {
+   "step_key": "pmg.case_drain",
+   "step": "With the pump dead-headed at the compensator setting, measure case drain flow.",
+   "acceptance": "Not over {{ case_flow_max }} GPM",
+   "record_on": "PMG Test: Case Flow"
+  },
+  {
+   "step_key": "pmg.stop_by_current",
+   "step": "Set the max volume stop by motor current: open the load valve, then close it to load the pump{% if stop_load_below %}, just below the {{ stop_limit_name }} setting{% endif %}. Loosen the stop's jam nut and turn the stop screw in (CW reduces displacement) until running amps on the highest leg read the setpoint. Tighten the jam nut, mark the adjustment.",
+   "setpoint": "{{ join(stop_amps ~ ' A', stop_load_setpoint) }}",
+   "acceptance": "At the setpoint; not over {{ amps_limit }}"
+  },
+  {
+   "step_key": "device.set",
+   "step": "With {{ supplied_by }} running, adjust the {{ device }} to its setting. Lock the adjustment and mark it.{% if comment %} {{ comment }}{% endif %}",
+   "setpoint": "{{ design_setting }}",
+   "acceptance": "As-set at the design setting",
+   "record_on": "Device Settings: As-Set"
+  },
+  {
+   "step_key": "acc.charge",
+   "step": "Charge the {{ accumulator }}: with {{ supplied_by }} running, open the accumulator isolation valve and let it charge to system pressure. Check the gas valve, fittings and shell for leaks and confirm the pressure holds.",
+   "setpoint": "{{ system_pressure }}",
+   "acceptance": "Charges to system pressure; no leaks",
+   "record_on": "Accumulators: Charged, No Leaks"
+  },
+  {
+   "step_key": "pmg.flow_amps_voltage",
+   "step": "Flow, amps and voltage: open the load valve, then close it to load the pump to the test pressure{% if load_below %}, just below the {{ limit_name }} setting{% endif %}. At full motor speed, read flow, running amps on {% if three_phase %}L1, L2 and L3{% else %}L1{% endif %} and the voltage at the motor terminals (each phase pair).{% if has_volume_stop %} If the amps are over the limit with the max volume stop set, do not move the stop; report to the Production Manager (the flow setting and motor size disagree).{% endif %}",
+   "setpoint": "{{ join(load_setpoint, stop_amps and 'about ' ~ stop_amps ~ ' A (volume stop)') }}",
+   "acceptance": "{{ join(('Flow ' ~ flow_min ~ ' to ' ~ flow_max ~ ' GPM') if judge_flow else 'Record flow', max_amps and 'Highest leg not over ' ~ max_amps ~ ' A (FLA x service factor)', three_phase and 'Imbalance not over ' ~ imbalance_max ~ '%', ('Voltage ' ~ volts_min ~ ' to ' ~ volts_max ~ ' V (nameplate ±10%)') if volts_min else 'Record voltage', sep='; ') }}",
+   "record_on": "PMG Test: Test Pressure, Actual Flow, Running Amps {% if three_phase %}L1 / L2 / L3{% else %}L1{% endif %}, Voltage at Motor"
+  },
+  {
+   "step_key": "pmg.heat_run",
+   "step": "Heat run: run at test pressure until the fluid temperature is stable. Read the reservoir temperature at the start and the end.",
+   "acceptance": "{% if temp_rise_max %}Rise not over {{ temp_rise_max }} °F{% endif %}",
+   "record_on": "PMG Test: Fluid Temp Begin / End"
+  },
+  {
+   "step_key": "pmg.sound",
+   "step": "Measure the sound level 1 m from the unit with the group running at test pressure.",
+   "acceptance": "{% if sound_limit %}Not over {{ sound_limit }} dBA{% endif %}",
+   "record_on": "PMG Test: Sound Level"
+  },
+  {
+   "step_key": "pmg.leaks",
+   "step": "Inspect every joint, fitting and seal on this circuit under pressure.",
+   "acceptance": "No leaks"
+  },
+  {
+   "step_key": "acc.dump",
+   "step": "Shut the pump down and confirm the dump (bleed-down) valve opens and discharges the {{ accumulator }}. Watch the accumulator gauge.",
+   "acceptance": "Accumulator gauge falls to 0 psi",
+   "record_on": "Accumulators: Dump Valve Discharges"
+  },
+  {
+   "step_key": "final.functions",
+   "step": "Operate every function per the schematic and sequence of operation.",
+   "acceptance": "All functions operate",
+   "record_on": "Checklist: Valve and control functions"
+  },
+  {
+   "step_key": "final.proof",
+   "step": "Proof test each item on the Proof Test Items list.",
+   "setpoint": "{{ proof_pressure }}",
+   "acceptance": "Pressure reached and held; no leaks",
+   "record_on": "Proof Tests"
+  },
+  {
+   "step_key": "final.recheck",
+   "step": "Re-check any relief, compensator or device setting that was disturbed. Confirm every adjustment is locked, marked and recorded.",
+   "acceptance": "Settings unchanged"
+  },
+  {
+   "step_key": "final.lockout",
+   "step": "Shut down and lock out. Relieve all stored pressure{% if has_accumulators %}, including the accumulators,{% endif %} and confirm every gauge reads 0 psi.",
+   "acceptance": "0 psi on every gauge"
+  }
+ ]
+}

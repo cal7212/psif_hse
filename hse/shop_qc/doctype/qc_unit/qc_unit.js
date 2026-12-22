@@ -539,7 +539,7 @@ frappe.ui.form.on("QC Unit", {
 		if (frm.doc.test_procedure_outdated && editable) {
 			frm.dashboard.add_comment(
 				__(
-					"The Test Procedure is out of date: a pump / motor group, device or setting changed. Generate it again before testing."
+					"The Test Procedure is out of date: a pump / motor group, device or setting changed, or a new test procedure template was approved. Generate it again before testing."
 				),
 				"orange",
 				true

@@ -10,13 +10,37 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from hse.shop_qc.doctype.qc_inspection.qc_inspection import test_procedure_errors, tester_skills
-from hse.shop_qc.test_procedure import build_steps, is_outdated, set_test_procedure, stamp_sign_offs
+from hse.shop_qc.test_procedure import (
+	STEP_KEYS,
+	TEXT_FIELDS,
+	build_steps,
+	built_in_template,
+	get_work_instruction,
+	is_outdated,
+	placeholders_in,
+	plan_steps,
+	set_test_procedure,
+	stamp_sign_offs,
+)
 
 HERE = Path(__file__).parent
 UNIT = json.loads((HERE / "doctype" / "qc_unit" / "qc_unit.json").read_text())
 STEP = json.loads((HERE / "doctype" / "qc_test_procedure_step" / "qc_test_procedure_step.json").read_text())
 INSPECTION = json.loads((HERE / "doctype" / "qc_inspection" / "qc_inspection.json").read_text())
 PRINT = json.loads((HERE / "print_format" / "unit_test_procedure" / "unit_test_procedure.json").read_text())
+TEMPLATE = json.loads(
+	(HERE / "doctype" / "qc_test_procedure_template" / "qc_test_procedure_template.json").read_text()
+)
+TEMPLATE_STEP = json.loads(
+	(
+		HERE / "doctype" / "qc_test_procedure_template_step" / "qc_test_procedure_template_step.json"
+	).read_text()
+)
+WI = json.loads(
+	(
+		HERE / "print_format" / "test_procedure_work_instruction" / "test_procedure_work_instruction.json"
+	).read_text()
+)
 D = frappe._dict
 FLOW = "PMG Test: Test Pressure, Actual Flow, Running Amps L1 / L2 / L3, Voltage at Motor"
 
@@ -268,6 +292,71 @@ class UnitTestTestProcedure(UnitTestCase):
 		set_test_procedure(unit)  # the relief step changed: its old sign-off does not carry over
 		relief = next(r for r in unit.test_procedure_steps if r.record_on == "PMG Test: Relief As-Set")
 		self.assertFalse(relief.get("performed_by"))
+
+	def test_built_in_wording_covers_every_step(self):
+		rows = built_in_template()["steps"]
+		self.assertEqual([r["step_key"] for r in rows], list(STEP_KEYS))
+		for r in rows:
+			values = set(STEP_KEYS[r["step_key"]][2])
+			for field in TEXT_FIELDS:
+				unknown = placeholders_in(r.get(field)) - values
+				self.assertFalse(unknown, (r["step_key"], field, unknown))
+		for unit in (make_unit(), _group(pump_type="Gear", relief_setting_psi=1200)):
+			self.assertFalse({p["key"] for p in plan_steps(unit)} - set(STEP_KEYS))
+
+	def test_template_words_the_steps(self):
+		"""The template changes the wording only; the setpoints still come from the unit."""
+		template = built_in_template()
+		for r in template["steps"]:
+			if r["step_key"] == "pmg.relief_dead_headed":
+				r["step"] = "Adjust the relief on {{ tag }} to {{ relief }}."
+		template["steps"].append(
+			{"insert_after": "pmg.leaks", "step": "Wipe down {{ tag }}.", "acceptance": "Clean"}
+		)
+		steps = build_steps(make_unit(), template)
+		relief = step(steps, "PMG Test: Relief As-Set")
+		self.assertEqual(relief["step"], "Adjust the relief on PMG-1 to 3,000 psi.")
+		self.assertEqual(relief["setpoint"], "3,000 psi ± 90 psi")
+		leaks = next(s for s in steps if s["step"].startswith("Inspect every joint"))
+		self.assertEqual(steps[steps.index(leaks) + 1]["step"], "Wipe down PMG-1.")
+		self.assertEqual(steps[steps.index(leaks) + 1]["circuit"], "PMG-1")
+		self.assertEqual(build_steps(make_unit()), build_steps(make_unit(), built_in_template()))
+
+	def test_procedure_records_its_wording(self):
+		unit = _FormUnit(make_unit())
+		set_test_procedure(unit)  # no template approved: the built-in wording
+		self.assertIsNone(unit.test_procedure_template)
+		self.assertEqual(unit.test_procedure_template_rev, "Built-in, Rev A")
+		for f in ("test_procedure_template", "test_procedure_template_rev"):
+			self.assertIn(f, UNIT["field_order"])
+
+	def test_work_instruction_prints_labels(self):
+		rows = [D(r, step_key=r["step_key"], insert_after=None) for r in built_in_template()["steps"]]
+		rows.append(D(step_key=None, insert_after="pmg.leaks", step="Wipe down {{ tag }}."))
+		wi = get_work_instruction(D(steps=rows))
+		self.assertEqual(
+			[s["section"] for s in wi],
+			["Setup", "Each Pump / Motor Group", "Each Adjustable Device", "Each Accumulator", "Final"],
+		)
+		pmg = next(s for s in wi if s["section"] == "Each Pump / Motor Group")["steps"]
+		relief = next(s for s in pmg if s["record_on"] == "PMG Test: Relief As-Set")
+		self.assertEqual(relief["setpoint"], "[relief setting] ± [relief tolerance] psi")
+		self.assertIn("Wipe down [PMG tag].", [s["step"] for s in pmg])
+		self.assertTrue(all(s["when"] for s in pmg))
+
+	def test_template_doctypes_and_work_instruction_print(self):
+		self.assertEqual(TEMPLATE["field_order"], [f["fieldname"] for f in TEMPLATE["fields"]])
+		self.assertEqual(TEMPLATE_STEP["field_order"], [f["fieldname"] for f in TEMPLATE_STEP["fields"]])
+		steps = next(f for f in TEMPLATE["fields"] if f["fieldname"] == "steps")
+		self.assertEqual(steps["options"], TEMPLATE_STEP["name"])
+		insert_after = next(f for f in TEMPLATE_STEP["fields"] if f["fieldname"] == "insert_after")
+		self.assertEqual(insert_after["options"].split("\n")[1:], list(STEP_KEYS))
+		self.assertEqual(WI["doc_type"], TEMPLATE["name"])
+		used = set(re.findall(r"doc\.(\w+)", WI["html"]))
+		fields = {f["fieldname"] for f in TEMPLATE["fields"]} | {"name"}
+		self.assertFalse(used - fields, used - fields)
+		writers = {p["role"] for p in TEMPLATE["permissions"] if p.get("write")}
+		self.assertEqual(writers, {"Quality Manager", "System Manager"})  # QM-400 6.3
 
 	def test_only_power_units(self):
 		self.assertEqual(build_steps(D(product_type="Manifold", pump_motor_groups=[])), [])

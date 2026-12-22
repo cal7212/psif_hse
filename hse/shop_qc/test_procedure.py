@@ -7,6 +7,10 @@ Setpoints and acceptance limits come from the same source as the QC Inspection's
 (build_pmg_tests), so the procedure and the test record never disagree. Generated steps are
 replaced each time the procedure is generated; steps added by hand are kept after them."""
 
+import json
+from functools import lru_cache
+from pathlib import Path
+
 import frappe
 from frappe import _
 from frappe.utils import cstr, flt, now_datetime
@@ -18,7 +22,139 @@ RELIEF_SEARCH_MARGIN_PCT = 10  # how far the compensator may be raised past the 
 MOTOR_CURRENT = "Motor Current"
 VOLTAGE_TOLERANCE_PCT = 10  # NEMA MG 1 running voltage range
 STEP_FIELDS = ("circuit", "step", "setpoint", "acceptance", "record_on")
+TEXT_FIELDS = ("step", "setpoint", "acceptance", "record_on")
 SIGN_OFF_FIELDS = ("performed_by", "signature", "signed_on")
+TEMPLATE_DOCTYPE = "QC Test Procedure Template"
+APPROVED = "Approved"
+BUILT_IN = "Built-in"
+REV_A = Path(__file__).resolve().parent / "test_procedure_rev_a.json"
+
+# What the generator supplies to each step's wording. Labels are what the Work Instruction prints
+# in place of a value; a flag (True / False) decides an optional phrase.
+UNIT_VALUES = {
+	"drawing_rev": "drawing / revision",
+	"fluid": "fluid",
+	"cleanliness": "target cleanliness code",
+	"voltage": "supply voltage",
+	"phase": "phase",
+	"hz": "frequency",
+	"control_voltage": "control voltage",
+	"has_relief": "flag: any group has a relief setting",
+	"has_compensator": "flag: any group has a compensator",
+	"has_volume_stop": "flag: any group has a max volume stop",
+	"has_devices": "flag: the unit has adjustable devices",
+	"has_accumulators": "flag: the unit has accumulators",
+	"proof_pressure": "proof test pressure",
+}
+PMG_VALUES = {
+	"tag": "PMG tag",
+	"service": "service",
+	"nameplate": "motor and pump (description, BOM, SN)",
+	"rotation": "pump rotation",
+	"rpm": "motor RPM",
+	"fla": "motor FLA",
+	"service_factor": "service factor",
+	"max_amps": "max motor amps",
+	"amps_limit": "max motor amps (A)",
+	"relief": "relief setting",
+	"relief_tolerance": "relief tolerance",
+	"relief_max": "relief setting + tolerance",
+	"relief_search_max": "relief setting + 10%",
+	"relief_by_pressure": "flag: relief set by pressure",
+	"compensator": "compensator setting",
+	"compensator_tolerance": "compensator tolerance",
+	"stop_gpm": "max volume stop flow",
+	"stop_amps": "max volume stop current",
+	"has_volume_stop": "flag: the group has a max volume stop",
+	"judge_flow": "flag: flow judged against limits (new build)",
+	"flow_min": "min flow",
+	"flow_max": "max flow",
+	"case_flow_max": "max case flow",
+	"load_below": "flag: test pressure held below the setting",
+	"limit_name": "compensator or relief",
+	"load_setpoint": "test pressure",
+	"stop_load_below": "flag: volume stop set below the setting",
+	"stop_limit_name": "compensator or relief",
+	"stop_load_setpoint": "volume stop test pressure",
+	"three_phase": "flag: three-phase motor",
+	"imbalance_max": "max current imbalance (%)",
+	"volts_min": "nameplate voltage - 10%",
+	"volts_max": "nameplate voltage + 10%",
+	"temp_rise_max": "max temperature rise",
+	"sound_limit": "sound limit",
+}
+DEVICE_VALUES = {
+	"supplied_by": "pump group supplying the circuit",
+	"device": "device (description, BOM)",
+	"design_setting": "design setting",
+	"comment": "device note",
+}
+ACCUMULATOR_VALUES = {
+	"accumulator": "accumulator (description, BOM, SN)",
+	"supplied_by": "pump group supplying the circuit",
+	"rated": "accumulator rating",
+	"protecting_relief": "relief protecting the circuit",
+	"precharge": "pre-charge",
+	"precharge_tolerance": "pre-charge tolerance",
+	"system_pressure": "system pressure",
+}
+
+SECTIONS = (
+	"Setup",
+	"Each Pump / Motor Group",
+	"Each Adjustable Device",
+	"Each Accumulator",
+	"Final",
+)
+# step_key: (section, applies when, values). The generator decides when and in what order a step
+# is used; the template decides its wording.
+STEP_KEYS = {
+	"setup.jha": ("Setup", "Always", UNIT_VALUES),
+	"setup.schematics": ("Setup", "Always", UNIT_VALUES),
+	"setup.fill": ("Setup", "Always", UNIT_VALUES),
+	"setup.instruments": ("Setup", "Always", UNIT_VALUES),
+	"setup.supply": ("Setup", "The unit has a supply or control voltage", UNIT_VALUES),
+	"setup.prestart": ("Setup", "Always", UNIT_VALUES),
+	"pmg.nameplate": ("Each Pump / Motor Group", "Always", PMG_VALUES),
+	"pmg.max_amps": ("Each Pump / Motor Group", "Always", PMG_VALUES),
+	"acc.rating": ("Each Accumulator", "Before the circuit's first start", ACCUMULATOR_VALUES),
+	"acc.precharge": ("Each Accumulator", "Before the circuit's first start", ACCUMULATOR_VALUES),
+	"pmg.rotation": ("Each Pump / Motor Group", "Always", PMG_VALUES),
+	"pmg.prime": ("Each Pump / Motor Group", "Always", PMG_VALUES),
+	"pmg.stop_by_flow": ("Each Pump / Motor Group", "Max volume stop set by flow", PMG_VALUES),
+	"pmg.raise_compensator": ("Each Pump / Motor Group", "Relief and compensator", PMG_VALUES),
+	"pmg.relief_dead_headed": (
+		"Each Pump / Motor Group",
+		"Relief and compensator; relief set by pressure",
+		PMG_VALUES,
+	),
+	"pmg.relief_current_dead_headed": (
+		"Each Pump / Motor Group",
+		"Relief and compensator; relief set by motor current",
+		PMG_VALUES,
+	),
+	"pmg.compensator": ("Each Pump / Motor Group", "Relief and compensator", PMG_VALUES),
+	"pmg.relief": ("Each Pump / Motor Group", "Relief only; set by pressure", PMG_VALUES),
+	"pmg.relief_current": ("Each Pump / Motor Group", "Relief only; set by motor current", PMG_VALUES),
+	"pmg.compensator_only": ("Each Pump / Motor Group", "Compensator with no relief setting", PMG_VALUES),
+	"pmg.case_drain": ("Each Pump / Motor Group", "Compensator and a case flow limit", PMG_VALUES),
+	"pmg.stop_by_current": (
+		"Each Pump / Motor Group",
+		"Max volume stop set by motor current (no flow setting)",
+		PMG_VALUES,
+	),
+	"device.set": ("Each Adjustable Device", "After the group's pressure settings", DEVICE_VALUES),
+	"acc.charge": ("Each Accumulator", "After the circuit's pressure settings", ACCUMULATOR_VALUES),
+	"pmg.flow_amps_voltage": ("Each Pump / Motor Group", "Always", PMG_VALUES),
+	"pmg.heat_run": ("Each Pump / Motor Group", "New build", PMG_VALUES),
+	"pmg.sound": ("Each Pump / Motor Group", "New build", PMG_VALUES),
+	"pmg.leaks": ("Each Pump / Motor Group", "Always", PMG_VALUES),
+	"acc.dump": ("Each Accumulator", "Accumulator has a dump valve; at shutdown", ACCUMULATOR_VALUES),
+	"final.functions": ("Final", "Always", UNIT_VALUES),
+	"final.proof": ("Final", "The unit has proof test items or a hydrostatic test", UNIT_VALUES),
+	"final.recheck": ("Final", "Always", UNIT_VALUES),
+	"final.lockout": ("Final", "Always", UNIT_VALUES),
+}
 
 
 def psi(value) -> str:
@@ -29,34 +165,123 @@ def num(value) -> str:
 	return f"{flt(value):g}"
 
 
+def num_or_blank(value) -> str:
+	return num(value) if flt(value) else ""
+
+
+def psi_or_blank(value) -> str:
+	return psi(value) if flt(value) else ""
+
+
 def plus_minus(value, tol) -> str:
 	return f"{psi(value)} ± {num(tol)} psi" if flt(tol) else psi(value)
 
 
-def join(*parts) -> str:
-	return ", ".join(cstr(p).strip() for p in parts if p and cstr(p).strip())
+def join(*parts, sep=", ") -> str:
+	return sep.join(cstr(p).strip() for p in parts if p and cstr(p).strip())
+
+
+@lru_cache(maxsize=1)
+def jinja_env():
+	from jinja2.sandbox import SandboxedEnvironment
+
+	env = SandboxedEnvironment(autoescape=False, keep_trailing_newline=False)
+	env.globals["join"] = join
+	return env
+
+
+def render(text, values: dict) -> str:
+	text = cstr(text)
+	if "{" not in text:
+		return text.strip()
+	return jinja_env().from_string(text).render(values).strip()
+
+
+def placeholders_in(text) -> set[str]:
+	from jinja2 import meta
+
+	return meta.find_undeclared_variables(jinja_env().parse(cstr(text))) - set(jinja_env().globals)
 
 
 class Steps(list):
-	def add(self, circuit, step, setpoint="", acceptance="", record_on=""):
-		self.append(
-			{
-				"generated": 1,
-				"circuit": circuit,
-				"step": step,
-				"setpoint": setpoint or None,
-				"acceptance": acceptance or None,
-				"record_on": record_on or None,
-			}
-		)
+	def add(self, key, circuit, values=None):
+		self.append({"key": key, "circuit": circuit, "values": values or {}})
 
 
-def build_steps(unit) -> list[dict]:
+# ---- templates ----
+
+
+def built_in_template() -> dict:
+	rev = json.loads(REV_A.read_text())
+	return {"name": BUILT_IN, "revision": rev["revision"], "steps": rev["steps"]}
+
+
+def select_template(unit) -> dict:
+	"""The Approved template that fits the unit most closely (shop, then the longest model
+	prefix); the built-in wording (Rev A) when none is approved."""
+	best, best_rank = None, None
+	for t in frappe.get_all(
+		TEMPLATE_DOCTYPE,
+		filters={"status": APPROVED, "product_type": unit.product_type},
+		fields=["name", "shop", "model_prefix"],
+	):
+		if t.shop and t.shop != unit.get("shop"):
+			continue
+		prefix = cstr(t.model_prefix).strip().upper()
+		if prefix and not cstr(unit.get("model")).strip().upper().startswith(prefix):
+			continue
+		rank = (1 if t.shop else 0, len(prefix))
+		if best_rank is None or rank > best_rank:
+			best, best_rank = t.name, rank
+	if not best:
+		return built_in_template()
+	doc = frappe.get_cached_doc(TEMPLATE_DOCTYPE, best)
+	return {
+		"name": doc.name,
+		"revision": doc.revision,
+		"steps": [{f: r.get(f) for f in ("step_key", "insert_after", *TEXT_FIELDS)} for r in doc.steps],
+	}
+
+
+def apply_template(planned: Steps, template: dict) -> list[dict]:
+	"""Word the planned steps from the template. A template row with a step key words that step;
+	a row with no key is an added step, placed after each use of its Insert After step and worded
+	with that step's values."""
+	worded, added = {}, {}
+	for row in template["steps"]:
+		if row.get("step_key"):
+			worded[row["step_key"]] = row
+		elif row.get("insert_after"):
+			added.setdefault(row["insert_after"], []).append(row)
+	default = None
+	out = []
+	for p in planned:
+		row = worded.get(p["key"])
+		if row is None:  # a template saved before this step existed
+			default = default or {r["step_key"]: r for r in built_in_template()["steps"]}
+			row = default[p["key"]]
+		for r in (row, *added.get(p["key"], [])):
+			out.append(
+				{
+					"generated": 1,
+					"circuit": p["circuit"],
+					**{f: render(r.get(f), p["values"]) or None for f in TEXT_FIELDS},
+				}
+			)
+	return [r for r in out if r["step"]]
+
+
+def build_steps(unit, template: dict | None = None) -> list[dict]:
 	"""The generated steps for a power unit; [] for any other product or a unit with no groups."""
-	from hse.shop_qc.doctype.qc_inspection.qc_inspection import build_pmg_tests
-
 	if unit.product_type != "Power Unit" or not unit.get("pump_motor_groups"):
 		return []
+	return apply_template(plan_steps(unit), template or select_template(unit))
+
+
+def plan_steps(unit) -> Steps:
+	"""Which steps the unit needs, in test order, with the values for each."""
+	from hse.shop_qc.doctype.qc_inspection.qc_inspection import build_pmg_tests
+
 	limits = {r["pmg_tag"]: frappe._dict(r) for r in build_pmg_tests(unit)}
 	devices, accumulators = {}, {}
 	for d in unit.get("circuit_devices") or []:
@@ -66,7 +291,8 @@ def build_steps(unit) -> list[dict]:
 	acc_tol = flt(unit.setting_tolerance_psi)
 
 	steps = Steps()
-	setup_steps(steps, unit)
+	uv = unit_values(unit)
+	setup_steps(steps, unit, uv)
 	for g in unit.pump_motor_groups:
 		pmg_steps(
 			steps,
@@ -89,334 +315,141 @@ def build_steps(unit) -> list[dict]:
 			accumulator_charge_steps(steps, circuit, a, supplier, system_relief)
 		for a in accumulators.get(circuit, []):
 			accumulator_dump_step(steps, circuit, a)
-	final_steps(steps, unit)
-	return list(steps)
+	final_steps(steps, unit, uv)
+	return steps
 
 
-def setup_steps(steps: Steps, unit):
+def unit_values(unit) -> dict:
 	groups = unit.pump_motor_groups
-	steps.add(
-		SETUP,
-		_(
-			"Review the test bench JHA and wear the required PPE. Keep clear of pressurized lines and "
-			"rotating parts while the unit runs."
+	return {
+		"drawing_rev": cstr(unit.drawing_rev),
+		"fluid": cstr(unit.fluid),
+		"cleanliness": cstr(unit.target_cleanliness),
+		"voltage": cstr(unit.voltage),
+		"phase": cstr(unit.phase),
+		"hz": cstr(unit.hz),
+		"control_voltage": cstr(unit.control_voltage),
+		"has_relief": any(flt(g.relief_setting_psi) for g in groups),
+		"has_compensator": any(flt(g.compensator_setting_psi) for g in groups),
+		"has_volume_stop": any(
+			flt(g.get("max_volume_stop_gpm")) or flt(g.get("max_volume_stop_amps")) for g in groups
 		),
-	)
-	steps.add(
-		SETUP,
-		_(
-			"Review the hydraulic and electrical schematics. Confirm the build package is released "
-			"and the Pre-Test Preparation stage is Accepted."
-		),
-		setpoint=_("Drawing / Rev {0}").format(unit.drawing_rev) if unit.drawing_rev else "",
-		acceptance=_("Released at the current revision"),
-	)
-	steps.add(
-		SETUP,
-		_(
-			"Fill the reservoir to the operating level. Confirm the unit was flushed to the target cleanliness."
-		),
-		setpoint=join(
-			unit.fluid,
-			unit.target_cleanliness and _("ISO {0}").format(unit.target_cleanliness),
-		),
-		acceptance=_("Level at sight gauge; cleanliness within target"),
-	)
-	steps.add(
-		SETUP,
-		_(
-			"Install a calibrated pressure gauge at each pump outlet, a flowmeter on the outlet of the "
-			"group under test (and on the case drain where a limit is given), a clamp-on ammeter on the "
-			"motor leads, a thermometer at the reservoir and a sound level meter."
-		),
-		acceptance=_("Every instrument in calibration"),
-		record_on=_("Test Equipment; instrument fields on each PMG test row"),
-	)
+		"has_devices": bool(unit.get("circuit_devices")),
+		"has_accumulators": bool(unit.get("accumulators")),
+		"proof_pressure": psi_or_blank(unit.proof_test_psi),
+	}
+
+
+def setup_steps(steps: Steps, unit, uv):
+	for key in ("setup.jha", "setup.schematics", "setup.fill", "setup.instruments"):
+		steps.add(key, SETUP, uv)
 	if unit.voltage or unit.control_voltage:
-		steps.add(
-			SETUP,
-			_("Connect the supply and verify voltage at the starter and at the control circuit."),
-			setpoint=join(
-				unit.voltage and _("{0} V").format(unit.voltage),
-				unit.phase and _("{0} phase").format(unit.phase),
-				unit.hz and _("{0} Hz").format(unit.hz),
-				unit.control_voltage and _("control {0}").format(unit.control_voltage),
-			),
-			acceptance=_("Matches nameplates"),
-		)
-	prestart = [_("open every load / test valve fully")]
-	if any(flt(g.relief_setting_psi) for g in groups):
-		prestart.append(_("back each relief valve out (CCW) to minimum"))
-	if any(flt(g.compensator_setting_psi) for g in groups):
-		prestart.append(_("back each compensator out (CCW) to minimum"))
-	if any(flt(g.get("max_volume_stop_gpm")) or flt(g.get("max_volume_stop_amps")) for g in groups):
-		prestart.append(_("back each max volume stop out to full displacement"))
-	if unit.get("circuit_devices"):
-		prestart.append(_("set each adjustable circuit device to its minimum (vented) setting"))
-	steps.add(
-		SETUP,
-		_("Before the first start: {0}.").format("; ".join(prestart)),
-		acceptance=_("Pump starts unloaded"),
-	)
+		steps.add("setup.supply", SETUP, uv)
+	steps.add("setup.prestart", SETUP, uv)
 
 
-def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
-	tag = g.pmg_tag
-	service = f" ({g.service})" if g.service else ""
+def pmg_values(unit, g, lim) -> dict:
+	from hse.shop_qc.doctype.qc_inspection.qc_inspection import AMPS_IMBALANCE_MAX_PCT, parse_number
+
 	relief, comp = flt(g.relief_setting_psi), flt(g.compensator_setting_psi)
-	by_current = g.get("relief_set_by") == MOTOR_CURRENT
-	stop_gpm, stop_amps = flt(g.get("max_volume_stop_gpm")), flt(g.get("max_volume_stop_amps"))
 	relief_tol = flt(lim.tolerance_psi)
 	comp_tol = flt(lim.compensator_tolerance_psi) or relief_tol
 	max_amps = flt(lim.amps_max)
-	amps_text = f"{num(max_amps)} A" if max_amps else _("the max motor amps")
+	stop_gpm, stop_amps = flt(g.get("max_volume_stop_gpm")), flt(g.get("max_volume_stop_amps"))
 	new_build = unit.job_type != "Repair"
 	# Pressure for flow and current readings: below the pressure that would compensate the pump
 	# or open its relief.
 	limit, limit_name = (comp, _("compensator")) if comp else (relief, _("relief"))
 	test_psi = flt(unit.max_operating_psi)
 	below = bool(limit and (not test_psi or test_psi >= limit))
-	load_text = _(", just below the {0} setting").format(limit_name) if below else ""
-	load_setpoint = _("Below {0}").format(psi(limit)) if below else (psi(test_psi) if test_psi else "")
+	load_setpoint = _("Below {0}").format(psi(limit)) if below else psi_or_blank(test_psi)
+	# Motor current at the max volume stop needs pressure; it is read just below the compensator
+	# setting, where the stroked pump loads the motor most.
+	if comp:
+		stop_below, stop_name, stop_setpoint = True, _("compensator"), _("Below {0}").format(psi(comp))
+	else:
+		stop_below, stop_name, stop_setpoint = below, limit_name, load_setpoint
+	volts = parse_number(g.motor_voltage)
+	return {
+		"tag": cstr(g.pmg_tag),
+		"service": cstr(g.service),
+		"nameplate": nameplate_text(g),
+		"rotation": cstr(g.pump_rotation),
+		"rpm": cstr(g.motor_rpm or ""),
+		"fla": num(g.motor_fla),
+		"service_factor": num(flt(g.get("service_factor")) or 1),
+		"max_amps": num_or_blank(max_amps),
+		"amps_limit": f"{num(max_amps)} A" if max_amps else _("the max motor amps"),
+		"relief": psi_or_blank(relief),
+		"relief_tolerance": num_or_blank(relief_tol),
+		"relief_max": psi(relief + relief_tol),
+		"relief_search_max": psi(round(relief * (1 + RELIEF_SEARCH_MARGIN_PCT / 100))),
+		"relief_by_pressure": g.get("relief_set_by") != MOTOR_CURRENT,
+		"compensator": psi_or_blank(comp),
+		"compensator_tolerance": num_or_blank(comp_tol),
+		"stop_gpm": num_or_blank(stop_gpm),
+		"stop_amps": num_or_blank(stop_amps),
+		"has_volume_stop": bool(stop_gpm or stop_amps),
+		"judge_flow": bool(new_build and flt(lim.flow_min_gpm) and flt(lim.flow_max_gpm)),
+		"flow_min": num(lim.flow_min_gpm),
+		"flow_max": num(lim.flow_max_gpm),
+		"case_flow_max": num_or_blank(lim.case_flow_max_gpm),
+		"load_below": below,
+		"limit_name": limit_name,
+		"load_setpoint": load_setpoint,
+		"stop_load_below": stop_below,
+		"stop_limit_name": stop_name,
+		"stop_load_setpoint": stop_setpoint,
+		"three_phase": cstr(unit.get("phase")).strip() != "1",
+		"imbalance_max": num(AMPS_IMBALANCE_MAX_PCT),
+		"volts_min": f"{volts * (1 - VOLTAGE_TOLERANCE_PCT / 100):,.0f}" if volts else "",
+		"volts_max": f"{volts * (1 + VOLTAGE_TOLERANCE_PCT / 100):,.0f}" if volts else "",
+		"temp_rise_max": num_or_blank(lim.temp_rise_max_f),
+		"sound_limit": num_or_blank(lim.sound_limit_db),
+	}
 
-	steps.add(
-		tag,
-		_("{0}{1}: verify the motor and pump nameplates against the unit design data.").format(tag, service),
-		setpoint=nameplate_text(g),
-		acceptance=_("Nameplates match"),
-		record_on=_("PMG Test: Nameplates Match"),
-	)
-	max_amps_step(steps, tag, g, max_amps)
+
+def pmg_steps(steps: Steps, unit, g, lim, devices, accumulators, acc_tol):
+	tag = g.pmg_tag
+	v = pmg_values(unit, g, lim)
+	relief, comp = flt(g.relief_setting_psi), flt(g.compensator_setting_psi)
+	by_current = not v["relief_by_pressure"]
+	stop_gpm, stop_amps = flt(g.get("max_volume_stop_gpm")), flt(g.get("max_volume_stop_amps"))
+
+	steps.add("pmg.nameplate", tag, v)
+	steps.add("pmg.max_amps", tag, v)
 	for a in accumulators:
 		accumulator_pre_steps(steps, tag, a, acc_tol, relief or flt(unit.relief_setting_psi))
-	steps.add(
-		tag,
-		_("Jog the motor and check pump rotation from the shaft end."),
-		setpoint=g.pump_rotation or "",
-		acceptance=_("Rotation correct"),
-		record_on=_("PMG Test: Rotation Correct"),
-	)
-	steps.add(
-		tag,
-		_(
-			"Start the motor with the load valve open. Run unloaded until the pump is primed and air is "
-			"bled from the circuit. Check for noise and leaks."
-		),
-		acceptance=_("Steady pressure and flow; no leaks"),
-	)
-
+	steps.add("pmg.rotation", tag, v)
+	steps.add("pmg.prime", tag, v)
 	if stop_gpm:
-		steps.add(
-			tag,
-			_(
-				"Set the max volume stop by flow: with the load valve open and pressure below the "
-				"compensator setting, read the flowmeter at rated motor speed. Loosen the stop's jam nut "
-				"and turn the stop screw in (CW reduces displacement) until the flowmeter reads the "
-				"setpoint. Tighten the jam nut and mark the adjustment."
-			),
-			setpoint=f"{num(stop_gpm)} GPM"
-			+ (" " + _("at {0} RPM").format(g.motor_rpm) if g.motor_rpm else ""),
-			acceptance=flow_acceptance(lim, new_build),
-			record_on=_("PMG Test: Actual Flow"),
-		)
-
-	watch = _(
-		" Watch running amps while pressure rises; if they reach {0} before the setpoint, stop and "
-		"report to the Production Manager."
-	).format(amps_text)
+		steps.add("pmg.stop_by_flow", tag, v)
 	if relief and comp:
-		cap = round(relief * (1 + RELIEF_SEARCH_MARGIN_PCT / 100))
-		steps.add(
-			tag,
-			_(
-				"Set the relief valve above the compensator. Close the load valve slowly to dead-head the "
-				"pump. Loosen the compensator jam nut and turn the compensator in (CW) slowly until the "
-				"pressure stops rising and the relief valve passes flow. Do not go above the limit shown."
-			)
-			+ ("" if by_current else watch),
-			setpoint=_("Above {0}, not over {1}").format(psi(relief), psi(cap)),
-			acceptance=_("Relief valve opens (pressure stops rising)"),
-		)
-		relief_step(steps, tag, relief, relief_tol, by_current, amps_text, max_amps, cycle_only=True)
-		steps.add(
-			tag,
-			_(
-				"Set the compensator. With the load valve still closed, turn the compensator out (CCW) "
-				"until the gauge reads the setpoint. Tighten the jam nut. Confirm the pump destrokes and "
-				"the relief valve no longer passes flow (relief return line stays cool)."
-			),
-			setpoint=plus_minus(comp, comp_tol),
-			acceptance=_("{0}; below the relief setting").format(tolerance_text(comp_tol)),
-			record_on=_("PMG Test: Compensator As-Set"),
-		)
+		steps.add("pmg.raise_compensator", tag, v)
+		steps.add("pmg.relief_current_dead_headed" if by_current else "pmg.relief_dead_headed", tag, v)
+		steps.add("pmg.compensator", tag, v)
 	elif relief:
-		relief_step(steps, tag, relief, relief_tol, by_current, amps_text, max_amps, cycle_only=False)
+		steps.add("pmg.relief_current" if by_current else "pmg.relief", tag, v)
 	elif comp:
-		steps.add(
-			tag,
-			_(
-				"Set the compensator. This group has no relief setting on the unit, so raise pressure "
-				"slowly and stop at the setpoint. Close the load valve slowly, loosen the compensator jam "
-				"nut and turn it in (CW raises) until the gauge reads the setpoint. Tighten the jam nut "
-				"and confirm the pump destrokes."
-			)
-			+ watch,
-			setpoint=plus_minus(comp, comp_tol),
-			acceptance=tolerance_text(comp_tol),
-			record_on=_("PMG Test: Compensator As-Set"),
-		)
+		steps.add("pmg.compensator_only", tag, v)
 	if comp and flt(lim.case_flow_max_gpm):
-		steps.add(
-			tag,
-			_("With the pump dead-headed at the compensator setting, measure case drain flow."),
-			acceptance=_("Not over {0} GPM").format(num(lim.case_flow_max_gpm)),
-			record_on=_("PMG Test: Case Flow"),
-		)
-
-	# Motor current at the max volume stop needs pressure, so it follows the pressure settings. It
-	# is read just below the compensator setting, where the stroked pump loads the motor most.
-	if comp:
-		stop_load_text = _(", just below the compensator setting")
-		stop_load_setpoint = _("Below {0}").format(psi(comp))
-	else:
-		stop_load_text, stop_load_setpoint = load_text, load_setpoint
+		steps.add("pmg.case_drain", tag, v)
 	if stop_amps and not stop_gpm:
-		steps.add(
-			tag,
-			_(
-				"Set the max volume stop by motor current: open the load valve, then close it to load the "
-				"pump{0}. Loosen the stop's jam nut and turn the stop screw in (CW reduces displacement) "
-				"until running amps on the highest leg read the setpoint. Tighten the jam nut, mark the "
-				"adjustment."
-			).format(stop_load_text),
-			setpoint=join(f"{num(stop_amps)} A", stop_load_setpoint),
-			acceptance=_("At the setpoint; not over {0}").format(amps_text),
-		)
-
+		steps.add("pmg.stop_by_current", tag, v)
 	for d in devices:
 		device_step(steps, tag, d, tag)
 	for a in accumulators:
 		accumulator_charge_steps(steps, tag, a, tag, comp or relief)
-
 	# Running amps are recorded once, here, on every leg. Settings made by current above are
 	# adjusted to the reading but not recorded.
-	from hse.shop_qc.doctype.qc_inspection.qc_inspection import AMPS_IMBALANCE_MAX_PCT
-
-	three_phase = cstr(unit.get("phase")).strip() != "1"
-	legs = _("L1, L2 and L3") if three_phase else _("L1")
-	stop_note = (
-		_(
-			" If the amps are over the limit with the max volume stop set, do not move the stop; report "
-			"to the Production Manager (the flow setting and motor size disagree)."
-		)
-		if stop_gpm or stop_amps
-		else ""
-	)
-	steps.add(
-		tag,
-		_(
-			"Flow, amps and voltage: open the load valve, then close it to load the pump to the test "
-			"pressure{0}. At full motor speed, read flow, running amps on {1} and the voltage at the "
-			"motor terminals (each phase pair).{2}"
-		).format(load_text, legs, stop_note),
-		setpoint=join(load_setpoint, stop_amps and _("about {0} A (volume stop)").format(num(stop_amps))),
-		acceptance="; ".join(
-			x
-			for x in (
-				flow_acceptance(lim, new_build),
-				max_amps and _("Highest leg not over {0} A (FLA x service factor)").format(num(max_amps)),
-				three_phase and _("Imbalance not over {0}%").format(AMPS_IMBALANCE_MAX_PCT),
-				voltage_acceptance(g.motor_voltage),
-			)
-			if x
-		),
-		record_on=_("PMG Test: Test Pressure, Actual Flow, Running Amps {0}, Voltage at Motor").format(
-			"L1 / L2 / L3" if three_phase else "L1"
-		),
-	)
-	if new_build:
-		steps.add(
-			tag,
-			_(
-				"Heat run: run at test pressure until the fluid temperature is stable. Read the reservoir "
-				"temperature at the start and the end."
-			),
-			acceptance=_("Rise not over {0} °F").format(num(lim.temp_rise_max_f))
-			if flt(lim.temp_rise_max_f)
-			else "",
-			record_on=_("PMG Test: Fluid Temp Begin / End"),
-		)
-		steps.add(
-			tag,
-			_("Measure the sound level 1 m from the unit with the group running at test pressure."),
-			acceptance=_("Not over {0} dBA").format(num(lim.sound_limit_db))
-			if flt(lim.sound_limit_db)
-			else "",
-			record_on=_("PMG Test: Sound Level"),
-		)
-	steps.add(
-		tag,
-		_("Inspect every joint, fitting and seal on this circuit under pressure."),
-		acceptance=_("No leaks"),
-	)
+	steps.add("pmg.flow_amps_voltage", tag, v)
+	if unit.job_type != "Repair":
+		steps.add("pmg.heat_run", tag, v)
+		steps.add("pmg.sound", tag, v)
+	steps.add("pmg.leaks", tag, v)
 	# Shutting down ends the group's run, so the dump valve is proved last.
 	for a in accumulators:
 		accumulator_dump_step(steps, tag, a)
-
-
-def max_amps_step(steps: Steps, tag, g, max_amps):
-	"""Max motor amps = nameplate FLA x service factor: the limit for every current reading and the
-	target when a relief or volume stop is set by motor current."""
-	fla, sf = flt(g.motor_fla), flt(g.get("service_factor")) or 1
-	steps.add(
-		tag,
-		_(
-			"Determine the max motor amps: read the full load amps (FLA) and service factor (SF) from the "
-			"motor nameplate at the connected voltage (not the catalog), and multiply FLA x SF. Use a "
-			"calibrated clamp-on ammeter, read every leg and use the highest for every current check "
-			"below. If the supply voltage at the motor is below the nameplate voltage, amps run higher: "
-			"never go over this limit."
-		),
-		setpoint=_("{0} A (FLA {1} x SF {2})").format(num(max_amps), num(fla), num(sf)) if max_amps else "",
-		acceptance=_("Matches the Amps Limit on the PMG test row")
-		if max_amps
-		else _("Enter FLA and SF on the QC Unit before testing"),
-		record_on=_("PMG Test: Amps Limit, Amps Instrument"),
-	)
-
-
-def relief_step(steps: Steps, tag, relief, tol, by_current, amps_text, max_amps, cycle_only):
-	"""The relief valve adjustment. With cycle_only the load valve is already closed (the pump is
-	dead-headed with the compensator raised above the relief)."""
-	start = "" if cycle_only else _("Close the load valve slowly so all flow passes over the relief. ")
-	hold = "" if cycle_only else _(" Do not hold the pump over relief longer than needed to read the gauge.")
-	if by_current:
-		steps.add(
-			tag,
-			_(
-				"Set the relief valve by motor current. {0}Loosen the jam nut and turn the relief in (CW) "
-				"slowly while watching running amps on the highest leg. Stop when the amps reach the "
-				"setpoint or the pressure reaches the relief design maximum, whichever comes first. "
-				"Tighten the jam nut. Open and close the load valve three times and re-read amps and "
-				"pressure.{1}"
-			).format(start, hold),
-			setpoint=_("{0}; not over {1}").format(amps_text, psi(relief)),
-			acceptance=_("Amps not over {0}; relief not over {1}").format(amps_text, psi(relief + flt(tol))),
-			record_on=_("PMG Test: Relief As-Set"),
-		)
-		return
-	steps.add(
-		tag,
-		_(
-			"Set the relief valve. {0}Loosen the jam nut and adjust the relief (CW raises) to the "
-			"setpoint. Tighten the jam nut. Open and close the load valve three times and re-read the "
-			"cracking pressure.{1} Watch running amps; if they reach {2} before the setpoint, stop and "
-			"report to the Production Manager."
-		).format(start, hold, amps_text),
-		setpoint=plus_minus(relief, tol),
-		acceptance=tolerance_text(tol),
-		record_on=_("PMG Test: Relief As-Set"),
-	)
 
 
 def component_ref(description, bom_item, serial_no=None) -> str:
@@ -455,16 +488,19 @@ def nameplate_text(g) -> str:
 
 def device_step(steps: Steps, circuit, d, supplied_by):
 	steps.add(
+		"device.set",
 		circuit,
-		_("With {0} running, adjust the {1} to its setting. Lock the adjustment and mark it.{2}").format(
-			supplied_by,
-			component_ref(d.description or _("device"), d.bom_item),
-			f" {d.comment}" if cstr(d.comment).strip() else "",
-		),
-		setpoint=d.design_setting or "",
-		acceptance=_("As-set at the design setting"),
-		record_on=_("Device Settings: As-Set"),
+		{
+			"supplied_by": supplied_by,
+			"device": component_ref(d.description or _("device"), d.bom_item),
+			"design_setting": cstr(d.design_setting),
+			"comment": cstr(d.comment).strip(),
+		},
 	)
+
+
+def accumulator_ref(a) -> str:
+	return component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)
 
 
 def accumulator_pre_steps(steps: Steps, circuit, a, tol, relief):
@@ -472,124 +508,74 @@ def accumulator_pre_steps(steps: Steps, circuit, a, tol, relief):
 	then its gas pre-charge."""
 	from hse.shop_qc.doctype.qc_inspection.qc_inspection import PMG_SETTING_TOLERANCE_PCT
 
-	ref = component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)
-	rated = flt(a.get("rated_psi"))
-	steps.add(
-		circuit,
-		_(
-			"Verify the nameplate of the {0}: its maximum working pressure must not be below the "
-			"relief setting that protects this circuit."
-		).format(ref),
-		setpoint="; ".join(
-			x
-			for x in (
-				rated and _("Rated {0}").format(psi(rated)),
-				flt(relief) and _("relief {0}").format(psi(relief)),
-			)
-			if x
-		),
-		acceptance=_("Rating at or above the relief setting"),
-		record_on=_("Accumulators: Rating Verified"),
-	)
 	# Same tolerance as the Accumulators test row (QM-165 A.4).
 	tol = tol or round(flt(a.precharge_psi) * PMG_SETTING_TOLERANCE_PCT / 100)
-	steps.add(
-		circuit,
-		_(
-			"Check the pre-charge of the {0} before the circuit is charged: system at 0 psi, "
-			"accumulator isolated and discharged. Use a charging kit and dry nitrogen only, never air "
-			"or oxygen. If it is low, charge to the setpoint; if high, vent nitrogen. Let the "
-			"temperature settle and read again."
-		).format(ref),
-		setpoint=plus_minus(a.precharge_psi, tol) if flt(a.precharge_psi) else "",
-		acceptance=tolerance_text(tol) if flt(a.precharge_psi) else _("Record"),
-		record_on=_("Accumulators: Actual Pre-Charge"),
-	)
+	values = {
+		"accumulator": accumulator_ref(a),
+		"rated": psi_or_blank(a.get("rated_psi")),
+		"protecting_relief": psi_or_blank(relief),
+		"precharge": psi_or_blank(a.precharge_psi),
+		"precharge_tolerance": num_or_blank(tol),
+	}
+	steps.add("acc.rating", circuit, values)
+	steps.add("acc.precharge", circuit, values)
 
 
 def accumulator_charge_steps(steps: Steps, circuit, a, supplied_by, system_psi):
 	"""After the circuit's pressures are set: charge the accumulator and check for leaks."""
-	ref = component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)
 	steps.add(
+		"acc.charge",
 		circuit,
-		_(
-			"Charge the {0}: with {1} running, open the accumulator isolation valve and let it charge "
-			"to system pressure. Check the gas valve, fittings and shell for leaks and confirm the "
-			"pressure holds."
-		).format(ref, supplied_by),
-		setpoint=psi(system_psi) if flt(system_psi) else "",
-		acceptance=_("Charges to system pressure; no leaks"),
-		record_on=_("Accumulators: Charged, No Leaks"),
+		{
+			"accumulator": accumulator_ref(a),
+			"supplied_by": supplied_by,
+			"system_pressure": psi_or_blank(system_psi),
+		},
 	)
 
 
 def accumulator_dump_step(steps: Steps, circuit, a):
 	"""At shutdown: prove the dump (bleed-down) valve discharges the accumulator."""
 	if a.get("has_dump_valve"):
-		steps.add(
-			circuit,
-			_(
-				"Shut the pump down and confirm the dump (bleed-down) valve opens and discharges the "
-				"{0}. Watch the accumulator gauge."
-			).format(component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)),
-			acceptance=_("Accumulator gauge falls to 0 psi"),
-			record_on=_("Accumulators: Dump Valve Discharges"),
-		)
+		steps.add("acc.dump", circuit, {"accumulator": accumulator_ref(a)})
 
 
-def final_steps(steps: Steps, unit):
-	steps.add(
-		FINAL,
-		_("Operate every function per the schematic and sequence of operation."),
-		acceptance=_("All functions operate"),
-		record_on=_("Checklist: Valve and control functions"),
-	)
+def final_steps(steps: Steps, unit, uv):
+	steps.add("final.functions", FINAL, uv)
 	if unit.get("proof_test_items") or unit.get("test_hydrostatic"):
-		steps.add(
-			FINAL,
-			_("Proof test each item on the Proof Test Items list."),
-			setpoint=psi(unit.proof_test_psi) if flt(unit.proof_test_psi) else "",
-			acceptance=_("Pressure reached and held; no leaks"),
-			record_on=_("Proof Tests"),
-		)
-	steps.add(
-		FINAL,
-		_(
-			"Re-check any relief, compensator or device setting that was disturbed. Confirm every "
-			"adjustment is locked, marked and recorded."
-		),
-		acceptance=_("Settings unchanged"),
-	)
-	steps.add(
-		FINAL,
-		_(
-			"Shut down and lock out. Relieve all stored pressure{0} and confirm every gauge reads 0 psi."
-		).format(_(", including the accumulators,") if unit.get("accumulators") else ""),
-		acceptance=_("0 psi on every gauge"),
-	)
+		steps.add("final.proof", FINAL, uv)
+	steps.add("final.recheck", FINAL, uv)
+	steps.add("final.lockout", FINAL, uv)
 
 
-def voltage_acceptance(nameplate) -> str:
-	"""NEMA MG 1 motors run within ±10% of nameplate voltage."""
-	from hse.shop_qc.doctype.qc_inspection.qc_inspection import parse_number
-
-	rated = parse_number(nameplate)
-	if not rated:
-		return _("Record voltage")
-	return _("Voltage {0} to {1} V (nameplate ±10%)").format(
-		f"{rated * (1 - VOLTAGE_TOLERANCE_PCT / 100):,.0f}",
-		f"{rated * (1 + VOLTAGE_TOLERANCE_PCT / 100):,.0f}",
-	)
+# ---- Work Instruction ----
 
 
-def flow_acceptance(lim, new_build: bool) -> str:
-	if new_build and flt(lim.flow_min_gpm) and flt(lim.flow_max_gpm):
-		return _("Flow {0} to {1} GPM").format(num(lim.flow_min_gpm), num(lim.flow_max_gpm))
-	return _("Record flow")
+def specimen(values: dict) -> dict:
+	"""Values for printing a template as a Work Instruction: each value as its [label]; flags on."""
+	return {k: True if label.startswith("flag:") else f"[{label}]" for k, label in values.items()}
 
 
-def tolerance_text(tol) -> str:
-	return _("Within ± {0} psi").format(num(tol)) if flt(tol) else _("At the setpoint")
+def get_work_instruction(doc) -> list[dict]:
+	"""The template's steps by section, worded with [labels] in place of the unit's values
+	(Jinja method for the Test Procedure Work Instruction print format)."""
+	added = {}
+	for r in doc.steps:
+		if not r.step_key and r.insert_after:
+			added.setdefault(r.insert_after, []).append(r)
+	sections = {s: [] for s in SECTIONS}
+	for r in doc.steps:
+		if not r.step_key or r.step_key not in STEP_KEYS:
+			continue
+		section, when, values = STEP_KEYS[r.step_key]
+		for row, extra in ((r, False), *((a, True) for a in added.get(r.step_key, []))):
+			sections[section].append(
+				{
+					"when": _("Added after the step above") if extra else when,
+					**{f: render(row.get(f), specimen(values)) for f in TEXT_FIELDS},
+				}
+			)
+	return [{"section": s, "steps": rows} for s, rows in sections.items() if rows]
 
 
 def step_key(row) -> tuple:
@@ -597,7 +583,8 @@ def step_key(row) -> tuple:
 
 
 def is_outdated(unit) -> bool:
-	"""True when the generated steps no longer match the unit's groups, devices and settings."""
+	"""True when the generated steps no longer match the unit's groups, devices and settings, or
+	the wording of the template that now applies."""
 	current = [step_key(r) for r in unit.get("test_procedure_steps") or [] if r.generated]
 	if not current:
 		return False
@@ -613,8 +600,9 @@ def set_test_procedure(unit):
 		for r in unit.get("test_procedure_steps") or []
 		if r.generated and (r.get("performed_by") or r.get("signature"))
 	}
+	template = select_template(unit)
 	unit.set("test_procedure_steps", [])
-	for row in build_steps(unit):
+	for row in build_steps(unit, template):
 		row.update(signed.get(step_key(row)) or {})
 		unit.append("test_procedure_steps", row)
 	for row in manual:
@@ -623,6 +611,10 @@ def set_test_procedure(unit):
 		unit.append("test_procedure_steps", row)
 	unit.test_procedure_generated_on = now_datetime()
 	unit.test_procedure_generated_by = frappe.session.user
+	unit.test_procedure_template = None if template["name"] == BUILT_IN else template["name"]
+	unit.test_procedure_template_rev = _("{0}, Rev {1}").format(
+		_("Built-in") if template["name"] == BUILT_IN else template["name"], template["revision"]
+	)
 	unit.test_procedure_outdated = 0
 
 

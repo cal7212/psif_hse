@@ -1,0 +1,213 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:template_name",
+ "creation": "2026-12-22 10:30:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "links": [],
+ "modified": "2026-12-22 10:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Shop QC",
+ "name": "QC Test Procedure Template",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "write": 1,
+   "role": "System Manager",
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "write": 1,
+   "role": "Quality Manager",
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Manufacturing Manager",
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Production Manager",
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Operations Manager",
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "read": 1,
+   "print": 1,
+   "role": "Manufacturing User"
+  }
+ ],
+ "search_fields": "revision,status,product_type",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "template_name",
+ "track_changes": 1,
+ "description": "QM-165 4.1.4 / A.4: the wording of the generated Unit Test Procedure, printed as a Work Instruction for the document repository. The generator decides which steps a unit needs and their values; the Approved template that fits the unit decides the wording.",
+ "fields": [
+  {
+   "fieldname": "template_name",
+   "fieldtype": "Data",
+   "label": "Template Name",
+   "reqd": 1,
+   "unique": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Data",
+   "label": "Revision",
+   "reqd": 1,
+   "default": "A",
+   "in_list_view": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nApproved\nObsolete",
+   "default": "Draft",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Approved: used for every unit it fits. An approved template cannot be changed; set it back to Draft and raise the revision first."
+  },
+  {
+   "fieldname": "cb_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "product_type",
+   "fieldtype": "Select",
+   "label": "Product Type",
+   "options": "Power Unit",
+   "default": "Power Unit",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "shop",
+   "fieldtype": "Link",
+   "label": "Shop",
+   "options": "Build Shop",
+   "in_standard_filter": 1,
+   "description": "Blank: every shop."
+  },
+  {
+   "fieldname": "model_prefix",
+   "fieldtype": "Data",
+   "label": "Model Prefix",
+   "description": "Blank: every model. The template that fits a unit most closely is used (shop first, then the longest prefix)."
+  },
+  {
+   "fieldname": "section_document",
+   "fieldtype": "Section Break",
+   "label": "Document Control"
+  },
+  {
+   "fieldname": "controlled_document",
+   "fieldtype": "Link",
+   "label": "Work Instruction No.",
+   "options": "Controlled Document",
+   "description": "The Work Instruction in the Document Control Register (QM-005) that this template prints."
+  },
+  {
+   "fieldname": "change_summary",
+   "fieldtype": "Small Text",
+   "label": "Change Summary"
+  },
+  {
+   "fieldname": "cb_document",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Date",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Small Text",
+   "label": "Purpose and Scope"
+  },
+  {
+   "fieldname": "section_steps",
+   "fieldtype": "Section Break",
+   "label": "Steps"
+  },
+  {
+   "fieldname": "steps_help",
+   "fieldtype": "HTML",
+   "label": "Steps Help",
+   "options": "<p class=\"text-muted small\">One row per generated step (Step Key), in test order. Edit the wording; keep the {{ values }} where the unit's settings belong. To add a step, add a row with no Step Key and choose the step it follows in Insert After.</p>"
+  },
+  {
+   "fieldname": "steps",
+   "fieldtype": "Table",
+   "label": "Steps",
+   "options": "QC Test Procedure Template Step"
+  }
+ ],
+ "field_order": [
+  "template_name",
+  "revision",
+  "status",
+  "cb_main",
+  "product_type",
+  "shop",
+  "model_prefix",
+  "section_document",
+  "controlled_document",
+  "change_summary",
+  "cb_document",
+  "approved_by",
+  "approved_on",
+  "purpose",
+  "section_steps",
+  "steps_help",
+  "steps"
+ ]
+}

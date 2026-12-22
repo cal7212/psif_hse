@@ -71,6 +71,8 @@
   "test_procedure_generated_on",
   "cb_test_procedure",
   "test_procedure_generated_by",
+  "test_procedure_template",
+  "test_procedure_template_rev",
   "cb_test_procedure_2",
   "test_procedure_outdated",
   "sb_test_procedure_steps",
@@ -733,13 +735,27 @@
    "read_only": 1
   },
   {
+   "fieldname": "test_procedure_template",
+   "fieldtype": "Link",
+   "label": "Template",
+   "options": "QC Test Procedure Template",
+   "read_only": 1,
+   "description": "Blank: the built-in wording (no template approved for this unit)."
+  },
+  {
+   "fieldname": "test_procedure_template_rev",
+   "fieldtype": "Data",
+   "label": "Wording",
+   "read_only": 1
+  },
+  {
    "fieldname": "cb_test_procedure_2",
    "fieldtype": "Column Break"
   },
   {
    "default": "0",
    "depends_on": "test_procedure_outdated",
-   "description": "A pump / motor group, device, accumulator or setting changed after the procedure was generated.",
+   "description": "A pump / motor group, device, accumulator or setting changed after the procedure was generated, or a new test procedure template was approved.",
    "fieldname": "test_procedure_outdated",
    "fieldtype": "Check",
    "label": "Out of Date: Generate Again",
@@ -2174,7 +2190,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-19 22:30:00.000000",
+ "modified": "2026-12-22 10:30:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit",

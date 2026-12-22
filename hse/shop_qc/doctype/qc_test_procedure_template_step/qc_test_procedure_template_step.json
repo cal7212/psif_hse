@@ -1,0 +1,109 @@
+{
+ "actions": [],
+ "creation": "2026-12-22 10:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-22 10:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Shop QC",
+ "name": "QC Test Procedure Template Step",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "fields": [
+  {
+   "fieldname": "step_key",
+   "fieldtype": "Data",
+   "label": "Step Key",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "The generated step this row words. Blank for a step added to the template."
+  },
+  {
+   "fieldname": "insert_after",
+   "fieldtype": "Select",
+   "label": "Insert After",
+   "options": "\nsetup.jha\nsetup.schematics\nsetup.fill\nsetup.instruments\nsetup.supply\nsetup.prestart\npmg.nameplate\npmg.max_amps\nacc.rating\nacc.precharge\npmg.rotation\npmg.prime\npmg.stop_by_flow\npmg.raise_compensator\npmg.relief_dead_headed\npmg.relief_current_dead_headed\npmg.compensator\npmg.relief\npmg.relief_current\npmg.compensator_only\npmg.case_drain\npmg.stop_by_current\ndevice.set\nacc.charge\npmg.flow_amps_voltage\npmg.heat_run\npmg.sound\npmg.leaks\nacc.dump\nfinal.functions\nfinal.proof\nfinal.recheck\nfinal.lockout",
+   "depends_on": "eval:!doc.step_key",
+   "mandatory_depends_on": "eval:!doc.step_key",
+   "description": "Added step: it follows this step wherever the unit uses it, with that step's values."
+  },
+  {
+   "fieldname": "section",
+   "fieldtype": "Data",
+   "label": "Section",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "applies_when",
+   "fieldtype": "Data",
+   "label": "Applies When",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "placeholders",
+   "fieldtype": "Small Text",
+   "label": "Values",
+   "read_only": 1,
+   "description": "Values the wording can use, as {{ name }}. Flags turn a phrase on or off: {% if name %}...{% endif %}."
+  },
+  {
+   "fieldname": "section_wording",
+   "fieldtype": "Section Break",
+   "label": "Wording"
+  },
+  {
+   "fieldname": "step",
+   "fieldtype": "Small Text",
+   "label": "Step",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "setpoint",
+   "fieldtype": "Small Text",
+   "label": "Setpoint",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "acceptance",
+   "fieldtype": "Small Text",
+   "label": "Acceptance",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "record_on",
+   "fieldtype": "Data",
+   "label": "Record On",
+   "length": 255
+  }
+ ],
+ "field_order": [
+  "step_key",
+  "insert_after",
+  "section",
+  "applies_when",
+  "cb_1",
+  "placeholders",
+  "section_wording",
+  "step",
+  "setpoint",
+  "acceptance",
+  "record_on"
+ ]
+}
