@@ -388,6 +388,9 @@ frappe.ui.form.on("QC Unit", {
 			filters: { record_type: "Repair", status: ["!=", "Cancelled"] },
 		}));
 		frm.set_query("shop", () => ({ filters: { disabled: 0 } }));
+		frm.set_query("test_procedure_template_choice", () => ({
+			filters: { status: "Approved", product_type: frm.doc.product_type },
+		}));
 	},
 
 	job_type(frm) {

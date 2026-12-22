@@ -68,6 +68,7 @@
   "circuit_devices",
   "accumulators",
   "section_test_procedure",
+  "test_procedure_template_choice",
   "test_procedure_generated_on",
   "cb_test_procedure",
   "test_procedure_generated_by",
@@ -716,6 +717,13 @@
    "fieldname": "section_test_procedure",
    "fieldtype": "Section Break",
    "label": "Test Procedure"
+  },
+  {
+   "fieldname": "test_procedure_template_choice",
+   "fieldtype": "Link",
+   "label": "Use Template",
+   "options": "QC Test Procedure Template",
+   "description": "Leave blank to use the Approved template that fits this unit (shop, then model prefix). Pick an Approved template to use it for this unit instead, then Generate Test Procedure."
   },
   {
    "fieldname": "test_procedure_generated_on",
@@ -2190,7 +2198,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-22 10:30:00.000000",
+ "modified": "2026-12-22 16:40:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit",

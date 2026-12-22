@@ -23,7 +23,7 @@ MOTOR_CURRENT = "Motor Current"
 VOLTAGE_TOLERANCE_PCT = 10  # NEMA MG 1 running voltage range
 STEP_FIELDS = ("circuit", "step", "setpoint", "acceptance", "record_on")
 TEXT_FIELDS = ("step", "setpoint", "acceptance", "record_on")
-SIGN_OFF_FIELDS = ("performed_by", "signature", "signed_on")
+SIGN_OFF_FIELDS = ("performed_by", "performed_by_name", "signature", "signed_on")
 TEMPLATE_DOCTYPE = "QC Test Procedure Template"
 APPROVED = "Approved"
 BUILT_IN = "Built-in"
@@ -217,8 +217,12 @@ def built_in_template() -> dict:
 
 
 def select_template(unit) -> dict:
-	"""The Approved template that fits the unit most closely (shop, then the longest model
-	prefix); the built-in wording (Rev A) when none is approved."""
+	"""The template chosen on the unit (Use Template) when it is still Approved for the unit's
+	product; otherwise the Approved template that fits the unit most closely (shop, then the
+	longest model prefix); the built-in wording (Rev A) when none is approved."""
+	chosen = chosen_template(unit)
+	if chosen:
+		return template_dict(chosen)
 	best, best_rank = None, None
 	for t in frappe.get_all(
 		TEMPLATE_DOCTYPE,
@@ -233,9 +237,31 @@ def select_template(unit) -> dict:
 		rank = (1 if t.shop else 0, len(prefix))
 		if best_rank is None or rank > best_rank:
 			best, best_rank = t.name, rank
-	if not best:
-		return built_in_template()
-	doc = frappe.get_cached_doc(TEMPLATE_DOCTYPE, best)
+	return template_dict(best) if best else built_in_template()
+
+
+def chosen_template(unit) -> str | None:
+	"""The unit's Use Template, if it is Approved for the unit's product type."""
+	name = unit.get("test_procedure_template_choice")
+	if not name:
+		return None
+	t = frappe.db.get_value(TEMPLATE_DOCTYPE, name, ["status", "product_type"], as_dict=True)
+	if t and t.status == APPROVED and t.product_type == unit.product_type:
+		return name
+	return None
+
+
+def template_choice_error(unit) -> str | None:
+	name = unit.get("test_procedure_template_choice")
+	if name and not chosen_template(unit):
+		return _(
+			"Use Template {0} is not Approved for {1} units. Pick an Approved template or clear Use Template."
+		).format(name, unit.product_type)
+	return None
+
+
+def template_dict(name) -> dict:
+	doc = frappe.get_cached_doc(TEMPLATE_DOCTYPE, name)
 	return {
 		"name": doc.name,
 		"revision": doc.revision,
@@ -621,20 +647,36 @@ def set_test_procedure(unit):
 def validate_unit(unit):
 	"""Flag a procedure whose generated steps no longer match the unit (QC Unit validate), and
 	stamp optional step sign-offs."""
+	# A template that was Approved when it was picked may be made Obsolete later; only a new pick
+	# is refused, and generating says so (the unit falls back to the automatic choice meanwhile).
+	if unit.has_value_changed("test_procedure_template_choice"):
+		error = template_choice_error(unit)
+		if error:
+			frappe.throw(error)
 	unit.test_procedure_outdated = 1 if is_outdated(unit) else 0
 	stamp_sign_offs(unit)
 
 
 def stamp_sign_offs(unit):
 	"""Signed On is set when a step gets a signature (or Performed By) and cleared when both are
-	removed. Performed By defaults to the user who signs."""
+	removed. Performed By is an employee; it defaults to the employee of the user who signs, and
+	Performed By Name is kept with it so the step shows a name, not an ID or email."""
 	for row in unit.get("test_procedure_steps") or []:
 		if row.get("signature") and not row.get("performed_by"):
-			row.performed_by = frappe.session.user
+			row.performed_by = session_employee()
+		row.performed_by_name = employee_name(row.get("performed_by"))
 		if row.get("performed_by") or row.get("signature"):
 			row.signed_on = row.get("signed_on") or now_datetime()
 		else:
 			row.signed_on = None
+
+
+def session_employee() -> str | None:
+	return frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+
+
+def employee_name(employee) -> str | None:
+	return frappe.db.get_value("Employee", employee, "employee_name") if employee else None
 
 
 @frappe.whitelist(methods=["POST"])
@@ -645,5 +687,8 @@ def generate_test_procedure(qc_unit: str) -> None:
 		frappe.throw(_("The Test Procedure is built for power units only."))
 	if not unit.pump_motor_groups:
 		frappe.throw(_("List the Pump / Motor Groups before generating the Test Procedure."))
+	error = template_choice_error(unit)
+	if error:
+		frappe.throw(error)
 	set_test_procedure(unit)
 	unit.save()

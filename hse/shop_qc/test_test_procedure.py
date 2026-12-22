@@ -5,6 +5,7 @@
 import json
 import re
 from pathlib import Path
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import UnitTestCase
@@ -19,8 +20,10 @@ from hse.shop_qc.test_procedure import (
 	is_outdated,
 	placeholders_in,
 	plan_steps,
+	select_template,
 	set_test_procedure,
 	stamp_sign_offs,
+	template_choice_error,
 )
 
 HERE = Path(__file__).parent
@@ -283,11 +286,29 @@ class UnitTestTestProcedure(UnitTestCase):
 		set_test_procedure(unit)
 		rows = unit.test_procedure_steps
 		self.assertFalse(any(r.get("performed_by") for r in rows))  # optional
-		rows[0].update(performed_by="tester@psifla.com", signature="data:image/png;base64,AAA")
-		stamp_sign_offs(unit)
+		employees = {"HR-EMP-T1": D(employee_name="Tess Tester", user_id="tester@psifla.com")}
+
+		def get_value(doctype, filters, field):
+			if isinstance(filters, dict):
+				return next((n for n, e in employees.items() if e.user_id == filters["user_id"]), None)
+			return employees[filters][field] if filters in employees else None
+
+		with (
+			patch.object(frappe, "db", D(get_value=get_value), create=True),
+			patch.object(frappe, "session", D(user="tester@psifla.com"), create=True),
+		):
+			rows[0].update(signature="data:image/png;base64,AAA")
+			stamp_sign_offs(unit)  # signing fills in the signer's employee and name
+		self.assertEqual((rows[0].performed_by, rows[0].performed_by_name), ("HR-EMP-T1", "Tess Tester"))
 		self.assertTrue(rows[0].signed_on)
 		set_test_procedure(unit)  # same wording: the sign-off stays
-		self.assertEqual(unit.test_procedure_steps[0].performed_by, "tester@psifla.com")
+		self.assertEqual(unit.test_procedure_steps[0].performed_by, "HR-EMP-T1")
+		self.assertEqual(unit.test_procedure_steps[0].performed_by_name, "Tess Tester")
+		step_doc = json.loads(
+			(HERE / "doctype" / "qc_test_procedure_step" / "qc_test_procedure_step.json").read_text()
+		)
+		performed_by = next(f for f in step_doc["fields"] if f["fieldname"] == "performed_by")
+		self.assertEqual(performed_by["options"], "Employee")
 		unit.pump_motor_groups[0].relief_setting_psi = 3100
 		set_test_procedure(unit)  # the relief step changed: its old sign-off does not carry over
 		relief = next(r for r in unit.test_procedure_steps if r.record_on == "PMG Test: Relief As-Set")
@@ -357,6 +378,41 @@ class UnitTestTestProcedure(UnitTestCase):
 		self.assertFalse(used - fields, used - fields)
 		writers = {p["role"] for p in TEMPLATE["permissions"] if p.get("write")}
 		self.assertEqual(writers, {"Quality Manager", "System Manager"})  # QM-400 6.3
+
+	def test_use_template_overrides_the_automatic_choice(self):
+		"""Use Template on the unit wins over shop and model prefix, while it is Approved."""
+		templates = {
+			"HPU Test": D(status="Approved", product_type="Power Unit", shop="HPU", model_prefix=""),
+			"Special": D(status="Approved", product_type="Power Unit", shop="", model_prefix=""),
+			"Old": D(status="Obsolete", product_type="Power Unit", shop="", model_prefix=""),
+		}
+
+		def get_all(doctype, filters=None, fields=None):
+			return [D(t, name=n) for n, t in templates.items() if t.status == filters["status"]]
+
+		def get_value(doctype, name, fields, as_dict=False):
+			return templates.get(name)
+
+		def get_cached_doc(doctype, name):
+			return D(name=name, revision="1", steps=built_in_template()["steps"])
+
+		db = D(get_value=get_value)
+		with (
+			patch.object(frappe, "get_all", get_all, create=True),
+			patch.object(frappe, "db", db, create=True),
+			patch.object(frappe, "get_cached_doc", get_cached_doc, create=True),
+		):
+			unit = make_unit()
+			unit.shop = "HPU"
+			self.assertEqual(select_template(unit)["name"], "HPU Test")  # automatic: shop match
+			unit.test_procedure_template_choice = "Special"
+			self.assertEqual(select_template(unit)["name"], "Special")
+			self.assertIsNone(template_choice_error(unit))
+			unit.test_procedure_template_choice = "Old"  # no longer Approved: automatic choice
+			self.assertEqual(select_template(unit)["name"], "HPU Test")
+			self.assertIn("is not Approved", template_choice_error(unit))
+		field = next(f for f in UNIT["fields"] if f["fieldname"] == "test_procedure_template_choice")
+		self.assertEqual(field["options"], "QC Test Procedure Template")
 
 	def test_only_power_units(self):
 		self.assertEqual(build_steps(D(product_type="Manifold", pump_motor_groups=[])), [])
