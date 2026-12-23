@@ -1,0 +1,51 @@
+/*
+ * Gold font for List View filters - dark mode only (Frappe v16)
+ * Location: <your_app>/public/css/dark_filter_gold.css
+ */
+
+:root {
+    --psif-filter-gold: #D4AF37;
+    --psif-filter-gold-muted: rgba(212, 175, 55, 0.6);
+}
+
+/* Standard filter fields in the bar above the list (ID, Status, etc.) */
+[data-theme="dark"] .standard-filter-section .form-control,
+[data-theme="dark"] .standard-filter-section input,
+[data-theme="dark"] .standard-filter-section select,
+[data-theme="dark"] .standard-filter-section .control-label,
+
+/* "Filter" button, applied-filter count, and sort selector */
+[data-theme="dark"] .filter-selector .filter-button,
+[data-theme="dark"] .filter-selector .filter-button .button-label,
+[data-theme="dark"] .filter-selector .filter-label,
+[data-theme="dark"] .filter-x-button,
+[data-theme="dark"] .sort-selector .btn,
+
+/* Filter popover (where conditions are added) */
+[data-theme="dark"] .filter-popover .form-control,
+[data-theme="dark"] .filter-popover input,
+[data-theme="dark"] .filter-popover select,
+[data-theme="dark"] .filter-popover .filter-field,
+[data-theme="dark"] .filter-popover .add-filter,
+[data-theme="dark"] .filter-popover .clear-filters {
+    color: var(--psif-filter-gold) !important;
+}
+
+/* Icons inside the filter/sort buttons follow the text color */
+[data-theme="dark"] .filter-selector .filter-button svg,
+[data-theme="dark"] .filter-x-button svg,
+[data-theme="dark"] .sort-selector svg {
+    stroke: var(--psif-filter-gold);
+}
+
+/* Placeholder text, slightly dimmer so it reads as a hint */
+[data-theme="dark"] .standard-filter-section input::placeholder,
+[data-theme="dark"] .filter-popover input::placeholder {
+    color: var(--psif-filter-gold-muted) !important;
+}
+
+/* Select dropdown options */
+[data-theme="dark"] .standard-filter-section select option,
+[data-theme="dark"] .filter-popover select option {
+    color: var(--psif-filter-gold);
+}
