@@ -27,7 +27,7 @@ add_to_apps_screen = [
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = [
+app_include_css = [
 "/assets/hse/css/dark_filter_gold.css",
 "/assets/hse/css/hse.css",
 ]
