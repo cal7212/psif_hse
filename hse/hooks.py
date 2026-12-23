@@ -27,7 +27,10 @@ add_to_apps_screen = [
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/hse/css/hse.css"
+# app_include_css = [
+"/assets/hse/css/dark_filter_gold.css",
+"/assets/hse/css/hse.css",
+]
 # Dashboards menu and "Back to <dashboard>" button on every desk page.
 app_include_js = "/assets/hse/js/hse_nav.js"
 
