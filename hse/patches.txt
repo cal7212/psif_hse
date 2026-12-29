@@ -48,3 +48,4 @@ hse.patches.training_matrix_qc_skills
 hse.patches.document_control_register
 hse.patches.shop_qc_test_procedure_template
 hse.patches.shop_qc_performed_by_employee
+hse.patches.mobile_permissions

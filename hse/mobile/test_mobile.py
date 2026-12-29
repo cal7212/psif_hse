@@ -12,6 +12,7 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from hse.mobile import api, incident
+from hse.mobile.install import grant_permissions
 from hse.testing_fixtures import ensure_company, ensure_gender
 
 REPORTER = "_ims_reporter@example.com"
@@ -191,6 +192,29 @@ class IntegrationTestMobile(IntegrationTestCase):
 	def test_report_survives_a_failed_notification(self):
 		with patch("hse.hse.assignments.assign", side_effect=Exception("mail")):
 			self.assertTrue(frappe.db.exists(incident.INJURY, self.send()))
+
+	def test_safety_manager_edits_but_does_not_complete_or_delete(self):
+		grant_permissions()
+		grant_permissions()  # running it again changes nothing
+		rule = {"parent": incident.INJURY, "role": "Safety Manager", "permlevel": 0}
+		self.assertEqual(frappe.db.count("Custom DocPerm", rule), 1)
+		name = self.send()
+		with self.set_user(SAFETY):
+			doc = frappe.get_doc(incident.INJURY, name)
+			doc.classification = incident._options("classification")[0]
+			doc.save()
+			for right in ("submit", "cancel", "delete"):
+				self.assertFalse(frappe.has_permission(incident.INJURY, right, doc=doc), right)
+		self.assertTrue(frappe.has_permission(incident.INJURY, "delete", user="Administrator"))
+
+	def test_inspector_reads_assets_only(self):
+		grant_permissions()
+		user = frappe.get_doc("User", OUTSIDER)
+		user.add_roles("Manufacturing User")
+		self.assertTrue(frappe.has_permission("Asset", "read", user=OUTSIDER))
+		for right in ("write", "create", "submit", "delete"):
+			self.assertFalse(frappe.has_permission("Asset", right, user=OUTSIDER), right)
+		user.remove_roles("Manufacturing User")
 
 	# ---------------------------------------------------------------- photos
 	def photo(self, content=JPEG, photo_id=PHOTO):

@@ -474,6 +474,7 @@ after_install = [
 	"hse.quality_metrics.install.after_install",
 	"hse.training_matrix.install.after_install",
 	"hse.hse.supplies.after_install",
+	"hse.mobile.install.after_install",  # after the roles exist
 ]
 after_migrate = [
 	"hse.module_setup.ensure_module_defs",  # must run first

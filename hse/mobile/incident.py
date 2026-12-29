@@ -2,8 +2,8 @@
 # For license information, please see license.txt
 """Report an injury or incident from a phone (/ims).
 
-Only System Managers can open Injury_Illness Reports in the desk, because they hold medical
-details. So a report from the phone is one way: any active employee can send one, and gets its
+Only System Managers and Safety Managers can open Injury_Illness Reports in the desk, because they
+hold medical details. So a report from the phone is one way: any active employee can send one, and gets its
 number back, but gains no access to it or to anyone else's. It arrives as a Draft with Status
 To-Do, and the Safety Manager gets a ToDo.
 
