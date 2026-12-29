@@ -370,6 +370,10 @@ doc_events = {
 	"Employee": {
 		"on_update": "hse.training_matrix.events.employee_on_update",
 	},
+	# Tool Control: the tool shows its instrument's serial number
+	"Measuring Instrument": {
+		"on_update": "hse.tool_control.doctype.controlled_tool.controlled_tool.instrument_on_update",
+	},
 	# Training Matrix: Employee Groups mapped to a Training Role assign its training
 	"Employee Group": {
 		"on_update": "hse.training_matrix.events.employee_group_on_update",

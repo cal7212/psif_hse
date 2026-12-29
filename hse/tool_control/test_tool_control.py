@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, now_datetime, nowdate
 
 from hse.mobile import api
+from hse.patches.controlled_tool_serial_from_instrument import execute as fill_serials
 from hse.testing_fixtures import ensure_employee
 from hse.tool_control import locker, pin
 from hse.tool_control.install import KIOSK_ROLE, make_roles
@@ -240,6 +241,26 @@ class IntegrationTestToolControl(IntegrationTestCase):
 		frappe.set_user(KIOSK)
 		self.assertFalse(frappe.has_permission("Tool Transaction", "read"))
 		self.assertFalse(frappe.has_permission("Employee", "read"))
+
+	def test_serial_no_from_instrument(self):
+		frappe.set_user("Administrator")
+		self.meter.serial_no = "TYPED"
+		self.meter.save()
+		self.assertEqual(self.meter.serial_no, "TYPED")  # the instrument has none: keep it
+		self.gauge.reload()
+		self.gauge.serial_no = "SN-1"
+		self.gauge.save()
+		self.meter.reload()
+		self.assertEqual(self.meter.serial_no, "SN-1")
+		self.meter.serial_no = None
+		self.meter.save()
+		self.assertEqual(self.meter.serial_no, "SN-1")
+
+		self.change("Controlled Tool", METER, serial_no=None)
+		self.change("Controlled Tool", WRENCH, serial_no="KEEP")
+		fill_serials()
+		self.assertEqual(frappe.db.get_value("Controlled Tool", METER, "serial_no"), "SN-1")
+		self.assertEqual(frappe.db.get_value("Controlled Tool", WRENCH, "serial_no"), "KEEP")
 
 	def test_disabled_locker(self):
 		self.change("Tool Locker", BOX, disabled=1)

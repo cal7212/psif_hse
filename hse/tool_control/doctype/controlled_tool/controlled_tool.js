@@ -19,6 +19,19 @@ frappe.ui.form.on("Controlled Tool", {
 			frm.add_custom_button(label, () => change_status(frm, status, label), __("Status"));
 		});
 	},
+	// Shown right away; the server sets it again on save.
+	async measuring_instrument(frm) {
+		const instrument = frm.doc.measuring_instrument;
+		if (!instrument) return;
+		const { message } = await frappe.db.get_value(
+			"Measuring Instrument",
+			instrument,
+			"serial_no"
+		);
+		if (message && message.serial_no && frm.doc.measuring_instrument === instrument) {
+			frm.set_value("serial_no", message.serial_no);
+		}
+	},
 });
 
 function change_status(frm, status, label) {
