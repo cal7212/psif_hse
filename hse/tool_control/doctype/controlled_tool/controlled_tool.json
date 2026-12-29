@@ -1,0 +1,290 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:tool_id",
+ "creation": "2026-12-29 14:00:00.000000",
+ "description": "A tool kept in a controlled locker, and who has it now.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tool_id",
+  "tool_name",
+  "home_locker",
+  "column_break_a",
+  "status",
+  "serial_no",
+  "section_out",
+  "holder",
+  "holder_name",
+  "column_break_b",
+  "checked_out_on",
+  "due_back",
+  "section_links",
+  "measuring_instrument",
+  "column_break_c",
+  "asset",
+  "section_rules",
+  "pin_required",
+  "column_break_d",
+  "required_skill",
+  "section_notes",
+  "notes"
+ ],
+ "fields": [
+  {
+   "description": "Printed on the label, for example TW-01.",
+   "fieldname": "tool_id",
+   "fieldtype": "Data",
+   "label": "Tool ID",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "tool_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tool Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "home_locker",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Home Locker",
+   "options": "Tool Locker",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Available",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Available\nChecked Out\nDamaged\nLost\nRetired",
+   "read_only": 1
+  },
+  {
+   "fieldname": "serial_no",
+   "fieldtype": "Data",
+   "label": "Serial No"
+  },
+  {
+   "depends_on": "eval:doc.status=='Checked Out'",
+   "fieldname": "section_out",
+   "fieldtype": "Section Break",
+   "label": "Checked Out To"
+  },
+  {
+   "fieldname": "holder",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Employee",
+   "no_copy": 1,
+   "options": "Employee",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "holder_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_b",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "checked_out_on",
+   "fieldtype": "Datetime",
+   "label": "Checked Out On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "due_back",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Due Back",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Scanning the Measuring Instrument or Asset label also finds this tool.",
+   "fieldname": "section_links",
+   "fieldtype": "Section Break",
+   "label": "Linked Records"
+  },
+  {
+   "description": "Checkout is blocked when the instrument is not Active or its calibration is overdue.",
+   "fieldname": "measuring_instrument",
+   "fieldtype": "Link",
+   "label": "Measuring Instrument",
+   "options": "Measuring Instrument",
+   "unique": 1
+  },
+  {
+   "fieldname": "column_break_c",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "asset",
+   "fieldtype": "Link",
+   "label": "Asset",
+   "options": "Asset",
+   "unique": 1
+  },
+  {
+   "fieldname": "section_rules",
+   "fieldtype": "Section Break",
+   "label": "Checkout Rules"
+  },
+  {
+   "description": "Asked for at checkout unless the locker has PINs off.",
+   "fieldname": "pin_required",
+   "fieldtype": "Check",
+   "label": "PIN Required"
+  },
+  {
+   "fieldname": "column_break_d",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Only employees with a current Skill Authorization for this skill can check it out.",
+   "fieldname": "required_skill",
+   "fieldtype": "Link",
+   "label": "Required Skill",
+   "options": "Skill"
+  },
+  {
+   "fieldname": "section_notes",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Tool Control",
+ "name": "Controlled Tool",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quality Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Manufacturing Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Production Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Operations Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Maintenance Manager",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Manufacturing User",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Maintenance User",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "search_fields": "tool_name,serial_no,status,holder_name",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "tool_name",
+ "track_changes": 1
+}

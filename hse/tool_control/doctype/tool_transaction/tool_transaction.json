@@ -1,0 +1,237 @@
+{
+ "actions": [],
+ "autoname": "TT-.YYYY.-.#####",
+ "creation": "2026-12-29 14:00:00.000000",
+ "description": "Permanent log of every tool checkout, return and status change. Entries cannot be edited or deleted.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tool",
+  "tool_name",
+  "action",
+  "column_break_a",
+  "transaction_time",
+  "locker",
+  "section_who",
+  "employee",
+  "employee_name",
+  "returned_for",
+  "column_break_b",
+  "entry_method",
+  "pin_verified",
+  "recorded_by",
+  "section_job",
+  "qc_unit",
+  "due_back",
+  "column_break_c",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "tool",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tool",
+   "options": "Controlled Tool",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "tool_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tool Name"
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Action",
+   "options": "Check Out\nCheck In\nDamaged\nLost\nReturned to Service\nRetired",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "transaction_time",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Time",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "locker",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Locker",
+   "options": "Tool Locker"
+  },
+  {
+   "fieldname": "section_who",
+   "fieldtype": "Section Break",
+   "label": "Who"
+  },
+  {
+   "description": "Whose badge was scanned.",
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "search_index": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name"
+  },
+  {
+   "description": "Set when someone else returns the tool.",
+   "fieldname": "returned_for",
+   "fieldtype": "Link",
+   "label": "Was Out To",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "column_break_b",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "entry_method",
+   "fieldtype": "Select",
+   "label": "Badge Read By",
+   "options": "\nScanner\nCamera\nTyped"
+  },
+  {
+   "fieldname": "pin_verified",
+   "fieldtype": "Check",
+   "label": "PIN Verified"
+  },
+  {
+   "description": "The account signed in when this was recorded.",
+   "fieldname": "recorded_by",
+   "fieldtype": "Link",
+   "label": "Recorded By",
+   "options": "User"
+  },
+  {
+   "fieldname": "section_job",
+   "fieldtype": "Section Break",
+   "label": "Details"
+  },
+  {
+   "fieldname": "qc_unit",
+   "fieldtype": "Link",
+   "label": "QC Unit",
+   "options": "QC Unit"
+  },
+  {
+   "fieldname": "due_back",
+   "fieldtype": "Datetime",
+   "label": "Due Back"
+  },
+  {
+   "fieldname": "column_break_c",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note"
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-29 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Tool Control",
+ "name": "Tool Transaction",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Quality Manager",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Manufacturing Manager",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Production Manager",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Operations Manager",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Maintenance Manager",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "search_fields": "tool,employee_name,action",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "tool_name"
+}

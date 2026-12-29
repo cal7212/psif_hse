@@ -1,0 +1,81 @@
+/* Tool locker screen (/tool-locker). Loaded after ims.css; read from a step away. */
+.wrap {
+	max-width: 900px;
+}
+.prompt {
+	background: var(--card);
+	border-radius: 16px;
+	padding: 36px 20px;
+	text-align: center;
+}
+.prompt strong {
+	display: block;
+	font-size: 34px;
+	line-height: 1.15;
+}
+.prompt span {
+	display: block;
+	margin-top: 8px;
+	font-size: 19px;
+	color: var(--muted);
+}
+.notice {
+	font-size: 21px;
+	font-weight: 600;
+}
+.notice small {
+	display: block;
+	color: inherit;
+	font-size: 17px;
+	font-weight: 400;
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+.actions .btn {
+	flex: 1 1 200px;
+	min-height: 62px;
+}
+.row .late {
+	background: var(--bad-soft);
+	color: var(--bad);
+}
+.row .btn {
+	min-height: 48px;
+	flex: none;
+}
+.pad {
+	align-items: center;
+}
+.dots {
+	min-height: 40px;
+	font-size: 34px;
+	letter-spacing: 8px;
+}
+.keys {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(76px, 104px));
+	gap: 10px;
+}
+.keys button {
+	min-height: 68px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--soft);
+	font-size: 25px;
+	font-weight: 600;
+}
+.keys button.gold {
+	background: var(--gold);
+	font-size: 19px;
+}
+.keys button.small {
+	font-size: 19px;
+}
+#locker-camera {
+	min-height: 60px;
+	overflow: hidden;
+	border-radius: 12px;
+}

@@ -28,8 +28,8 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 app_include_css = [
-"/assets/hse/css/dark_filter_gold.css",
-"/assets/hse/css/hse.css",
+	"/assets/hse/css/dark_filter_gold.css",
+	"/assets/hse/css/hse.css",
 ]
 # Dashboards menu and "Back to <dashboard>" button on every desk page.
 app_include_js = "/assets/hse/js/hse_nav.js"
@@ -474,6 +474,7 @@ after_install = [
 	"hse.quality_metrics.install.after_install",
 	"hse.training_matrix.install.after_install",
 	"hse.hse.supplies.after_install",
+	"hse.tool_control.install.after_install",
 	"hse.mobile.install.after_install",  # after the roles exist
 ]
 after_migrate = [
@@ -486,6 +487,7 @@ after_migrate = [
 	"hse.quality_metrics.install.after_migrate",
 	"hse.training_matrix.install.after_migrate",
 	"hse.hse.supplies.after_migrate",
+	"hse.tool_control.install.after_migrate",
 ]
 #
 # If you ALREADY have them, either convert to a list (Frappe v16 accepts lists):

@@ -29,7 +29,13 @@ SUPERVISOR_ROLES = {
 	"Manufacturing Manager",
 }
 # Label prefix -> DocType. Printed labels depend on these letters: add to them, never change them.
-PREFIXES = {"U": UNIT, "A": "Asset", "G": "Measuring Instrument", "H": "Housekeeping Area"}
+PREFIXES = {
+	"U": UNIT,
+	"A": "Asset",
+	"G": "Measuring Instrument",
+	"H": "Housekeeping Area",
+	"T": "Controlled Tool",
+}
 MIN_SEARCH = 2
 PER_KIND = 8
 
@@ -66,6 +72,12 @@ SOURCES = {
 		("name", "location"),
 		("name", "location", "schedule_status"),
 		{"disabled": 0},
+	),
+	"Controlled Tool": (
+		"Tool",
+		("name", "tool_name", "serial_no"),
+		("name", "tool_name", "status", "holder_name"),
+		{},
 	),
 }
 
@@ -137,6 +149,7 @@ def tiles(supervisor: bool) -> list[dict]:
 	sds = t("sds", _("SDS"), "info", "/desk/query-report/SDS%20Inventory", _can("SDS"))
 	supplies = t("supplies", _("Issue Supplies"), "info", list_url("Stock Entry"), can_create("Stock Entry"))
 	training = t("training", _("My Training"), "info", "/my-training")
+	pin = t("pin", _("Tool Locker PIN"), "info", "#/pin", bool(own_employee()))
 	if supervisor:
 		status = t(
 			"status",
@@ -152,7 +165,7 @@ def tiles(supervisor: bool) -> list[dict]:
 			"/desk/training-dashboard",
 			_can("Employee Training Matrix"),
 		)
-		order = [status, qc, house, asset, raise_ncr, report, rework, instruments, team, sds, training]
+		order = [status, qc, house, asset, raise_ncr, report, rework, instruments, team, sds, training, pin]
 	else:
 		find = t("find", _("Find Work Order"), "info", "#/search", _can(UNIT))
 		order = [
@@ -168,6 +181,7 @@ def tiles(supervisor: bool) -> list[dict]:
 			instruments,
 			sds,
 			training,
+			pin,
 		]
 	return [x for x in order if x]
 
@@ -247,6 +261,9 @@ def _result(doctype: str, row) -> dict:
 		due = frappe.format(row.calibration_due, {"fieldtype": "Date"}) if row.calibration_due else None
 		title = name
 		sub = [row.instrument_type, row.status, _("Calibration due {0}").format(due) if due else None]
+		url = form_url(doctype, name)
+	elif doctype == "Controlled Tool":
+		title, sub = row.tool_name, [name, row.status, row.holder_name]
 		url = form_url(doctype, name)
 	else:
 		title, sub = name, [row.location, row.schedule_status]

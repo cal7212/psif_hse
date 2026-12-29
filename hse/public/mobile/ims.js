@@ -28,6 +28,7 @@
 		training: "M22 10 12 5 2 10l10 5zM6 12v5c3 3 9 3 12 0v-5",
 		team: "M22 10 12 5 2 10l10 5zM6 12v5c3 3 9 3 12 0v-5",
 		status: "M3 3v18h18M18 17V9M13 17V5M8 17v-3",
+		pin: "M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4",
 	};
 	const icon = (name, size = 24) =>
 		`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${
@@ -742,6 +743,44 @@
 		});
 	}
 
+	// ------------------------------------------------------------------ tool locker PIN
+	function pin_page() {
+		visit++;
+		const box = (name, label) => `<label class="field"><span class="label">${label}</span>
+			<input name="${name}" type="password" inputmode="numeric" autocomplete="new-password"
+				pattern="[0-9]{4,8}" minlength="4" maxlength="8" required></label>`;
+		page(
+			top_bar("Tool Locker PIN"),
+			`<form class="card">
+				<p>You enter this at the tool locker for tools that need a PIN. A new PIN replaces the old one.</p>
+				${box("pin", "New PIN, 4 to 8 digits")}${box("again", "Same PIN again")}
+				<div data-said aria-live="polite"></div>
+				<button class="btn gold">Save PIN</button>
+			</form>`
+		);
+		const form = $("form");
+		form.addEventListener("submit", async (e) => {
+			e.preventDefault();
+			const said = $("[data-said]", form);
+			const { pin, again } = form.elements;
+			if (pin.value !== again.value) {
+				said.innerHTML = failed(new Error("The two PINs are not the same."));
+				return;
+			}
+			const button = $("button", form);
+			button.disabled = true;
+			try {
+				await call("hse.tool_control.pin.set_pin", { pin: pin.value });
+				form.reset();
+				said.innerHTML = `<div class="notice good">PIN saved.</div>`;
+			} catch (error) {
+				said.innerHTML = failed(error);
+			} finally {
+				button.disabled = false;
+			}
+		});
+	}
+
 	// ------------------------------------------------------------------ routes
 	function current_route() {
 		const [first = "", ...rest] = window.location.hash.replace(/^#\/?/, "").split("/");
@@ -769,6 +808,7 @@
 		if (first === "search") search(name);
 		else if (first === "unit" && name) unit(name);
 		else if (first === "report") report();
+		else if (first === "pin") pin_page();
 		else home();
 	}
 	window.addEventListener("hashchange", route);
