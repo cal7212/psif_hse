@@ -277,6 +277,7 @@ class IntegrationTestMobile(IntegrationTestCase):
 			{
 				"doctype": "QC Unit",
 				"trulinx_work_order": "_IMSWO1",
+				"company": self.company,
 				"shop": frappe.db.get_value("Build Shop", {"disabled": 0}, "name"),
 				"product_type": "Power Unit",
 				"model": "_IMS-MODEL",
