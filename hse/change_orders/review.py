@@ -115,7 +115,8 @@ def set_review_stamp(row, prev):
 		row.reviewed_on = now_datetime()
 
 
-def check_ready_to_approve(row):
+def approval_gaps(row) -> list[str]:
+	"""Labels of what the change review still needs before approval."""
 	missing = []
 	if not row.change_type:
 		missing.append(_(row.meta.get_label("change_type")))
@@ -125,6 +126,11 @@ def check_ready_to_approve(row):
 		missing.append(_(row.meta.get_label("actions_required")))
 	if (row.source == CUSTOMER or row.impact_customer) and not cstr(row.approval_reference).strip():
 		missing.append(_(row.meta.get_label("approval_reference")))
+	return missing
+
+
+def check_ready_to_approve(row):
+	missing = approval_gaps(row)
 	if missing:
 		frappe.throw(
 			_("Change order {0}: complete the change review before approving it: {1}").format(

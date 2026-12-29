@@ -11,6 +11,7 @@
   "cb_head",
   "status",
   "customer_co_no",
+  "mobile_request_id",
   "original_co_no",
   "raised_from",
   "quality_record",
@@ -184,6 +185,16 @@
    "depends_on": "eval:doc.order_type=='Customer'",
    "in_standard_filter": 1,
    "description": "C1, C2 and so on for each customer PO. Assigned on save."
+  },
+  {
+   "fieldname": "mobile_request_id",
+   "fieldtype": "Data",
+   "label": "Phone Request ID",
+   "hidden": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "unique": 1
   },
   {
    "fieldname": "original_co_no",
@@ -869,7 +880,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Change Orders",
  "name": "Change Order",

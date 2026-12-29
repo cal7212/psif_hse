@@ -252,14 +252,19 @@ def add_photo(request_id: str, photo_id: str) -> dict:
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	if frappe.db.get_value(INJURY, row.name, "docstatus") != 0:
 		frappe.throw(_("This report is already completed. Give the photo to the Safety Manager."))
-	stem = f"incident-{check_key(photo_id)}"
+	return save_photo(INJURY, row.name, f"incident-{check_key(photo_id)}")
+
+
+def save_photo(doctype: str, name: str, stem: str) -> dict:
+	"""Attach the uploaded photo (private) to a record the caller has checked. `stem` names the photo,
+	so a retry does not attach it twice."""
 	attached = frappe.get_all(
-		"File", filters={"attached_to_doctype": INJURY, "attached_to_name": row.name}, pluck="file_name"
+		"File", filters={"attached_to_doctype": doctype, "attached_to_name": name}, pluck="file_name"
 	)
 	if any(cstr(f).startswith(stem) for f in attached):
 		return {"ok": True}
 	if len(attached) >= MAX_PHOTOS:
-		frappe.throw(_("A report can have {0} photos.").format(MAX_PHOTOS))
+		frappe.throw(_("No more than {0} photos can be added.").format(MAX_PHOTOS))
 	upload = frappe.request.files.get("file")
 	content = upload.stream.read(MAX_PHOTO_BYTES + 1) if upload else b""
 	if len(content) > MAX_PHOTO_BYTES:
@@ -271,8 +276,8 @@ def add_photo(request_id: str, photo_id: str) -> dict:
 		{
 			"doctype": "File",
 			"file_name": f"{stem}.{extension}",
-			"attached_to_doctype": INJURY,
-			"attached_to_name": row.name,
+			"attached_to_doctype": doctype,
+			"attached_to_name": name,
 			"is_private": 1,
 			"content": content,
 		}

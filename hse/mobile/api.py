@@ -2,8 +2,8 @@
 # For license information, please see license.txt
 """PSIF IMS on a phone (/ims): home page icons, search, barcode lookup and the unit page.
 
-Everything here only reads, and only what the signed-in user may read in the desk. The incident
-report is the one thing /ims writes; it is in hse.mobile.incident.
+Everything here only reads, and only what the signed-in user may read in the desk. What /ims writes
+is in hse.mobile.incident (incident reports) and hse.mobile.change_order.
 
 Labels carry the record ID with a one-letter prefix (U:90018253), not a web address, so they
 still work when the site's address changes. A bare number works too.
@@ -35,6 +35,7 @@ PREFIXES = {
 	"G": "Measuring Instrument",
 	"H": "Housekeeping Area",
 	"T": "Controlled Tool",
+	"C": "Change Order",
 }
 MIN_SEARCH = 2
 PER_KIND = 8
@@ -77,6 +78,12 @@ SOURCES = {
 		"Tool",
 		("name", "tool_name", "serial_no"),
 		("name", "tool_name", "status", "holder_name"),
+		{},
+	),
+	"Change Order": (
+		"Change",
+		("name", "original_co_no", "customer_po", "customer_name", "trulinx_sales_order"),
+		("name", "description", "status", "order_type"),
 		{},
 	),
 }
@@ -138,6 +145,7 @@ def tiles(supervisor: bool) -> list[dict]:
 	rework = t("rework", _("Log Rework"), "problem", new_url(ncr, record_type="Rework"), can_create(ncr))
 	raise_ncr = t("ncr", _("Raise NCR"), "problem", new_url(ncr, record_type="NCR"), can_create(ncr))
 	report = t("incident", _("Report Injury or Incident"), "problem", "#/report", can_report())
+	change = t("change", _("Change Orders"), "inspect", "#/changes", _can("Change Order"))
 	drafts = t("drafts", _("Draft Inspections"), "info", list_url(INSP, {"docstatus": 0}), _can(INSP))
 	instruments = t(
 		"instruments",
@@ -165,7 +173,21 @@ def tiles(supervisor: bool) -> list[dict]:
 			"/desk/training-dashboard",
 			_can("Employee Training Matrix"),
 		)
-		order = [status, qc, house, asset, raise_ncr, report, rework, instruments, team, sds, training, pin]
+		order = [
+			status,
+			qc,
+			change,
+			house,
+			asset,
+			raise_ncr,
+			report,
+			rework,
+			instruments,
+			team,
+			sds,
+			training,
+			pin,
+		]
 	else:
 		find = t("find", _("Find Work Order"), "info", "#/search", _can(UNIT))
 		order = [
@@ -175,6 +197,7 @@ def tiles(supervisor: bool) -> list[dict]:
 			rework,
 			raise_ncr,
 			report,
+			change,
 			find,
 			drafts,
 			supplies,
@@ -236,11 +259,14 @@ def attention() -> list[dict]:
 
 @frappe.whitelist()
 def get_home() -> dict:
+	from hse.mobile.change_order import waiting_count
+
 	supervisor = is_supervisor()
 	return {
 		"supervisor": supervisor,
 		"tiles": tiles(supervisor),
 		"drafts": _safe(my_open_inspections) or [],
+		"changes": _safe(waiting_count) or 0,
 		"attention": (_safe(attention) or []) if supervisor else [],
 	}
 
@@ -262,6 +288,8 @@ def _result(doctype: str, row) -> dict:
 		title = name
 		sub = [row.instrument_type, row.status, _("Calibration due {0}").format(due) if due else None]
 		url = form_url(doctype, name)
+	elif doctype == "Change Order":
+		title, sub, url = name, [row.status, row.description], "#/change/" + quote(name, safe="")
 	elif doctype == "Controlled Tool":
 		title, sub = row.tool_name, [name, row.status, row.holder_name]
 		url = form_url(doctype, name)
@@ -301,7 +329,7 @@ def _find(doctype: str, text: str, exact: bool = False) -> list[dict]:
 
 @frappe.whitelist()
 def search(text: str) -> list[dict]:
-	"""Units, assets, gauges and housekeeping areas matching what was typed."""
+	"""Units, assets, gauges, housekeeping areas, tools and change orders matching what was typed."""
 	text = cstr(text).strip()
 	if len(text) < MIN_SEARCH:
 		return []
@@ -336,6 +364,7 @@ def lookup(code: str) -> dict:
 @frappe.whitelist()
 def get_unit(name: str) -> dict:
 	"""A unit's stages and what to do next. A draft for the next stage is opened, not duplicated."""
+	from hse.mobile.change_order import for_unit
 	from hse.shop_qc.utils import get_accepted_by_stage, get_stages
 
 	doc = frappe.get_doc(UNIT, name)
@@ -370,6 +399,8 @@ def get_unit(name: str) -> dict:
 		"next": following,
 		"action": action,
 		"unit_url": form_url(UNIT, name),
+		"changes": for_unit(name),
+		"change_url": "#/change-new/" + quote(name, safe="") if can_create("Change Order") else None,
 		"rework_url": new_url(ncr, record_type="Rework", qc_unit=name) if can_create(ncr) else None,
 	}
 

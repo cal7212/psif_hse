@@ -1,10 +1,12 @@
-// PSIF IMS for phones and tablets (/ims): home icons, search, barcode scan, unit page and the
-// incident report. Plain JavaScript on its own page, outside the Frappe desk, so it stays small
-// and can be made to work offline later. Server side: hse/mobile/api.py and hse/mobile/incident.py.
+// PSIF IMS for phones and tablets (/ims): home icons, search, barcode scan, unit page, change orders
+// and the incident report. Plain JavaScript on its own page, outside the Frappe desk, so it stays small
+// and can be made to work offline later. Server side: hse/mobile (api.py, incident.py,
+// change_order.py).
 (() => {
 	const BOOT = window.IMS_BOOT;
 	const API = "hse.mobile.api.";
 	const INCIDENT = "hse.mobile.incident.";
+	const CHANGE = "hse.mobile.change_order.";
 	const SCANNER = "/assets/frappe/node_modules/html5-qrcode/html5-qrcode.min.js";
 	const root = document.getElementById("ims");
 
@@ -28,6 +30,7 @@
 		training: "M22 10 12 5 2 10l10 5zM6 12v5c3 3 9 3 12 0v-5",
 		team: "M22 10 12 5 2 10l10 5zM6 12v5c3 3 9 3 12 0v-5",
 		status: "M3 3v18h18M18 17V9M13 17V5M8 17v-3",
+		change: "M14 3v5h5M13 21H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h8l5 5v3M8 12h5M8 16h3M15 21l.7-2.8 4.6-4.6 2.1 2.1-4.6 4.6z",
 		pin: "M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4",
 	};
 	const icon = (name, size = 24) =>
@@ -155,6 +158,13 @@
 					<small>${esc(d.stage)}</small></span>${icon("go", 20)}</a>`
 			)
 			.join("");
+		const changes = data.changes
+			? `<a class="row" href="#/changes"><span><strong>${
+					data.changes === 1
+						? "1 change order is"
+						: `${esc(data.changes)} change orders are`
+			  } waiting for you</strong></span>${icon("go", 20)}</a>`
+			: "";
 		const tiles = data.tiles
 			.map(
 				(t) =>
@@ -166,7 +176,7 @@
 			.join("");
 		$(
 			"main"
-		).innerHTML = `${attention}${drafts}<nav class="tiles" aria-label="Main">${tiles}</nav>${install_hint()}`;
+		).innerHTML = `${attention}${changes}${drafts}<nav class="tiles" aria-label="Main">${tiles}</nav>${install_hint()}`;
 		const close = $("[data-hint]");
 		if (close)
 			close.addEventListener("click", () => {
@@ -258,7 +268,7 @@
 			top_bar(
 				"Search",
 				`<div class="find">
-					<input type="search" aria-label="Search units, assets, gauges and areas" placeholder="Unit, asset, gauge, area"
+					<input type="search" aria-label="Search units, assets, gauges, areas and change orders" placeholder="Unit, asset, gauge, area"
 						autocomplete="off" autocapitalize="characters" value="${esc(text)}">
 					${scan_button}
 				</div>`
@@ -273,7 +283,7 @@
 			const q = input.value.trim();
 			const mine = ++latest;
 			if (q.length < 2) {
-				out.innerHTML = `<p class="empty muted">Type a work order, model, serial number, asset, gauge or area.</p>`;
+				out.innerHTML = `<p class="empty muted">Type a work order, model, serial number, asset, gauge, area or change order.</p>`;
 				return;
 			}
 			try {
@@ -451,10 +461,389 @@
 							.join("")}</ol></section>`
 					: ""
 			}
+			${
+				u.changes.length
+					? `<section class="card"><h2>Change orders</h2>${u.changes
+							.map(change_line)
+							.join("")}</section>`
+					: ""
+			}
 			<div class="pair">
 				<a class="btn soft" href="${esc(u.unit_url)}">Open unit</a>
+				${u.change_url ? `<a class="btn soft" href="${esc(u.change_url)}">New change order</a>` : ""}
 				${u.rework_url ? `<a class="btn soft" href="${esc(u.rework_url)}">Log Rework</a>` : ""}
 			</div>`;
+	}
+
+	// ------------------------------------------------------------------ change orders
+	const change_url = (name) => `#/change/${encodeURIComponent(name)}`;
+	const change_line = (c) => `<a class="entry" href="${change_url(c.name)}">
+		<span><strong>${esc(c.number)}</strong><small>${esc(c.text)}</small></span>
+		<span class="tag">${esc(c.status)}</span></a>`;
+
+	async function changes() {
+		const me = ++visit;
+		page(top_bar("Change orders"), `<p class="loading">Loading</p>`);
+		let data;
+		try {
+			data = await call(CHANGE + "get_list");
+		} catch (e) {
+			if (me === visit) $("main").innerHTML = failed(e);
+			return;
+		}
+		if (me !== visit) return;
+		const list = (title, rows) =>
+			rows.length
+				? `<section class="card"><h2>${title}</h2>${rows
+						.map(change_line)
+						.join("")}</section>`
+				: "";
+		$("main").innerHTML = `
+			${data.can_create ? `<a class="btn gold" href="#/change-new">New change order</a>` : ""}
+			${list("Waiting for you", data.waiting)}
+			${list(data.waiting.length ? "Other open change orders" : "Open", data.open)}
+			${data.waiting.length || data.open.length ? "" : `<p class="empty">No open change orders.</p>`}
+			${data.limited ? `<p class="empty muted">Showing the newest. Use search to find others.</p>` : ""}
+			<a class="btn soft" href="/desk/change-order">All change orders</a>`;
+	}
+
+	async function change(name, said = "") {
+		const me = ++visit;
+		page(top_bar(name), `<p class="loading">Loading</p>`);
+		try {
+			const c = await call(CHANGE + "get", { name });
+			if (me === visit) show_change(c, said);
+		} catch (e) {
+			if (me === visit) $("main").innerHTML = failed(e);
+		}
+	}
+
+	function show_change(c, said) {
+		const facts = (title, rows) =>
+			rows.length
+				? `<section class="card"><h2>${title}</h2><dl>${rows
+						.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd>`)
+						.join("")}</dl></section>`
+				: "";
+		const units = c.units.length
+			? `<section class="card"><h2>Units</h2>${c.units
+					.map(
+						(u) => `<a class="entry" href="#/unit/${encodeURIComponent(u.name)}">
+							<span><strong>${esc(u.name)}</strong><small>${esc(u.model)}</small>
+							<small>${
+								u.stages.length
+									? `Inspect again: ${esc(u.stages.join(", "))}`
+									: "No stage to inspect again"
+							}</small></span>${icon("go", 20)}</a>`
+					)
+					.join("")}</section>`
+			: "";
+		$("main").innerHTML = `
+			${said ? `<div class="notice good" role="status">${esc(said)}</div>` : ""}
+			<section class="card">
+				<span class="between"><strong>${esc(c.status)}</strong><span class="tag">${esc(
+			c.type
+		)}</span></span>
+				${c.customer ? `<span class="muted">${esc(c.customer)}</span>` : ""}
+				<span class="typed">${esc(c.text)}</span>
+				${
+					c.photos.length
+						? `<div class="photos">${c.photos
+								.map(
+									(src, i) =>
+										`<a href="${esc(
+											src
+										)}" target="_blank" rel="noopener"><img alt="Photo ${
+											i + 1
+										}" src="${esc(src)}"></a>`
+								)
+								.join("")}</div>`
+						: ""
+				}
+			</section>
+			${units}
+			${
+				c.impacts.length
+					? `<section class="card"><h2>Affects</h2><ul class="plain">${c.impacts
+							.map((i) => `<li>${esc(i)}</li>`)
+							.join("")}</ul></section>`
+					: ""
+			}
+			${facts("Review", c.review)}${facts("Price and schedule", c.price)}
+			${facts("Approvals", c.signed)}${facts("Details", c.about)}
+			${
+				c.gaps.length
+					? `<div class="notice"><strong>Not ready to approve.</strong> Still needed on the full record: ${esc(
+							c.gaps.join(", ")
+					  )}</div>`
+					: ""
+			}
+			<div data-problem aria-live="assertive"></div>
+			${c.steps
+				.map(
+					(s) =>
+						`<button type="button" class="btn gold" data-step="${esc(s.key)}">${esc(
+							s.label
+						)}</button>`
+				)
+				.join("")}
+			<a class="btn soft" href="${esc(c.url)}">Open full record</a>
+			${c.can_reject ? `<button type="button" class="btn line" data-reject>Reject</button>` : ""}
+			<form class="card hide" data-why>
+				<label class="field"><span class="label">Why is it rejected?</span><textarea name="reason" rows="3"></textarea></label>
+				<button class="btn dark">Reject change order</button>
+			</form>`;
+		const act = async (button, step, reason) => {
+			const buttons = $$("main button");
+			const text = button.textContent;
+			buttons.forEach((b) => (b.disabled = true));
+			button.textContent = "Saving";
+			const me = visit;
+			try {
+				const args = { name: c.name, step, modified: c.modified, reason };
+				const after = await call(CHANGE + "act", args);
+				if (me !== visit) return;
+				show_change(after, `Saved. Status: ${after.status}`);
+				window.scrollTo(0, 0);
+			} catch (e) {
+				if (me !== visit) return;
+				buttons.forEach((b) => (b.disabled = false));
+				button.textContent = text;
+				$("[data-problem]").innerHTML = failed(e);
+				$("[data-problem]").scrollIntoView({ block: "center" });
+			}
+		};
+		$$("[data-step]").forEach((b) =>
+			b.addEventListener("click", () => {
+				const label = b.textContent;
+				if (window.confirm(`${label}: ${c.number}? This is recorded under your name.`))
+					act(b, b.dataset.step);
+			})
+		);
+		const why = $("[data-why]");
+		const reject = $("[data-reject]");
+		if (reject)
+			reject.addEventListener("click", () => {
+				reject.classList.add("hide");
+				why.classList.remove("hide");
+				why.elements.reason.focus();
+			});
+		why.addEventListener("submit", (e) => {
+			e.preventDefault();
+			const reason = why.elements.reason.value.trim();
+			if (reason) act($("button", why), "reject", reason);
+			else $("[data-problem]").innerHTML = failed({ message: "Say why it is rejected." });
+		});
+	}
+
+	async function new_change(qc_unit) {
+		const me = ++visit;
+		page(top_bar("New change order"), `<p class="loading">Loading</p>`);
+		let form;
+		let unit = null;
+		try {
+			form = await call(CHANGE + "get_form");
+			if (qc_unit) unit = await call(CHANGE + "get_unit", { name: qc_unit });
+		} catch (e) {
+			if (me === visit) $("main").innerHTML = failed(e);
+			return;
+		}
+		if (me !== visit) return;
+		const plain = (options) => options.map((o) => ({ key: o, label: o }));
+		$("main").innerHTML = `
+			<form novalidate style="display:contents">
+				<fieldset class="card"><legend>Who asked for the change?</legend>${choice("order_type", [
+					{ key: "Internal", label: "PSIF" },
+					{ key: "Customer", label: "Customer" },
+				])}</fieldset>
+				<fieldset class="card hide" data-for="Internal"><legend>Where it comes from</legend>${choice(
+					"source",
+					plain(form.sources)
+				)}</fieldset>
+				<div class="card"><label class="field"><span class="label">What is the change?</span>
+					<textarea name="description" rows="5"></textarea></label></div>
+				<fieldset class="card"><legend>Unit <span class="opt">(optional)</span></legend>
+					<div data-unit></div>
+					<div data-find><input class="alone" name="unit_search" autocomplete="off" aria-label="Find a unit" placeholder="Work order, serial number or model">
+						<div class="pick" data-units aria-live="polite"></div></div>
+				</fieldset>
+				<div class="card hide" data-for="Customer">
+					<label class="field"><span class="label">Customer</span><input name="customer_name" autocomplete="off"></label>
+					<label class="field"><span class="label">Customer PO</span><input name="customer_po" autocomplete="off" autocapitalize="characters"></label>
+				</div>
+				<fieldset class="card hide" data-for="Customer"><legend>How did they ask?</legend>${choice(
+					"request_method",
+					plain(form.methods)
+				)}
+					<div class="notice hide" data-verbal>Confirm it back to the customer by email. It cannot be approved until that is done.</div>
+				</fieldset>
+				<div class="card"><label class="field"><span class="label"><span data-by>Requested by</span> <span class="opt" data-by-opt>(you, if left blank)</span></span>
+					<input name="requested_by" autocomplete="off"></label></div>
+				${photo_box}
+				<div data-problem aria-live="assertive"></div>
+				<button type="submit" class="btn gold">Send for review</button>
+			</form>`;
+		run_new_change(form, unit);
+	}
+
+	function run_new_change(form, unit) {
+		const el = $("form");
+		const f = el.elements;
+		const request_id = id();
+		let name = null;
+		const value = (n) => (f[n] ? f[n].value : "");
+		const show = (node, on) => node.classList.toggle("hide", !on);
+		const problem = (text) => {
+			$("[data-problem]").innerHTML = text ? failed({ message: text }) : "";
+		};
+		const photos = photo_picker(form.max_photos, problem);
+		unsent = false;
+
+		const refresh = () => {
+			const customer = value("order_type") === "Customer";
+			$$("[data-for]").forEach((n) => show(n, n.dataset.for === value("order_type")));
+			$("[data-by]").textContent = customer ? "Who at the customer asked?" : "Requested by";
+			show($("[data-by-opt]"), !customer);
+			show($("[data-verbal]"), customer && value("request_method") === "Verbal");
+		};
+		el.addEventListener("input", () => (unsent = true));
+		el.addEventListener("change", refresh);
+		refresh();
+
+		// ---- unit and the stages to inspect again
+		const draw_unit = () => {
+			show($("[data-find]"), !unit);
+			$("[data-unit]").innerHTML = unit
+				? `<div class="entry"><span><strong>${esc(unit.name)}</strong><small>${esc(
+						unit.model
+				  )}</small></span><button type="button" class="link" data-drop>Remove</button></div>
+					${
+						unit.stages.length
+							? `<span class="label" style="margin-top:12px">Stages to inspect again <span class="opt">(if known)</span></span>
+								<div class="choices">${unit.stages
+									.map(
+										(s) =>
+											`<label><input type="checkbox" name="stage" value="${esc(
+												s
+											)}"><span>${esc(s)}</span></label>`
+									)
+									.join("")}</div>`
+							: ""
+					}`
+				: "";
+			if (!unit) return;
+			if (!f.customer_name.value) f.customer_name.value = unit.customer_name || "";
+			if (!f.customer_po.value) f.customer_po.value = unit.customer_po || "";
+			$("[data-drop]").addEventListener("click", () => {
+				unit = null;
+				f.unit_search.value = "";
+				f.customer_name.value = f.customer_po.value = "";
+				draw_unit();
+			});
+		};
+		draw_unit();
+		const units = $("[data-units]");
+		let timer;
+		let latest = 0;
+		f.unit_search.addEventListener("input", () => {
+			clearTimeout(timer);
+			const mine = ++latest;
+			const text = f.unit_search.value.trim();
+			units.innerHTML = "";
+			if (text.length < 2) return;
+			timer = setTimeout(async () => {
+				try {
+					const rows = await call(CHANGE + "find_units", { text });
+					if (mine !== latest) return;
+					units.innerHTML = rows.length
+						? ""
+						: `<span class="muted">No unit matches.</span>`;
+					rows.forEach((r) => {
+						const b = document.createElement("button");
+						b.type = "button";
+						b.textContent = [r.title, r.sub].filter(Boolean).join(", ");
+						b.addEventListener("click", async () => {
+							try {
+								unit = await call(CHANGE + "get_unit", { name: r.id });
+								units.innerHTML = "";
+								unsent = true;
+								draw_unit();
+							} catch (e) {
+								units.innerHTML = failed(e);
+							}
+						});
+						units.appendChild(b);
+					});
+				} catch (e) {
+					if (mine === latest) units.innerHTML = failed(e);
+				}
+			}, 300);
+		});
+		f.unit_search.addEventListener("keydown", (e) => e.key === "Enter" && e.preventDefault());
+
+		// ---- send
+		const missing = () => {
+			const type = value("order_type");
+			if (!type) return "Choose who asked for the change.";
+			if (type === "Internal" && !value("source")) return "Choose where it comes from.";
+			if (!value("description").trim()) return "Describe the change.";
+			if (type === "Customer") {
+				if (!value("customer_name").trim()) return "Enter the customer.";
+				if (!value("customer_po").trim()) return "Enter the customer PO.";
+				if (!value("request_method")) return "Choose how they asked.";
+				if (!value("requested_by").trim()) return "Enter who at the customer asked.";
+			}
+			return "";
+		};
+		el.addEventListener("submit", async (e) => {
+			e.preventDefault();
+			const gap = missing();
+			problem(gap);
+			if (gap) return;
+			const button = $("button[type=submit]");
+			button.disabled = true;
+			button.textContent = "Sending";
+			try {
+				if (!name) {
+					const data = {
+						request_id,
+						qc_unit: unit && unit.name,
+						stages: $$("[name=stage]:checked").map((n) => n.value),
+					};
+					for (const n of [
+						"order_type",
+						"source",
+						"description",
+						"customer_name",
+						"customer_po",
+						"request_method",
+						"requested_by",
+					])
+						data[n] = value(n);
+					name = (await call(CHANGE + "create", { data })).name;
+					// It is in: only the photos can still be resent.
+					$$("input, select, textarea, [data-drop]", el).forEach(
+						(n) => (n.disabled = true)
+					);
+					photos.lock();
+				}
+				await photos.send(CHANGE + "add_photo", request_id);
+			} catch (error) {
+				button.disabled = false;
+				button.textContent = name ? "Send the photos again" : "Send for review";
+				problem(
+					name
+						? `${name} was sent, but not every photo. ${error.message}`
+						: error.message
+				);
+				return;
+			}
+			unsent = false;
+			photos.clear();
+			history.replaceState(null, "", change_url(name));
+			last_hash = window.location.hash;
+			change(name, `${name} sent for review.`);
+		});
 	}
 
 	// ------------------------------------------------------------------ incident report
@@ -533,11 +922,7 @@
 						${select("injury_type", "Type of injury", form.injury_types)}</div>
 				</div>
 				<div class="card"><label class="field"><span class="label">Witnesses <span class="opt">(optional)</span></span><input name="witnesses" autocomplete="off"></label></div>
-				<div class="card"><span class="label" style="margin:0">Photos <span class="opt">(optional)</span></span>
-					<div class="photos" data-photos></div>
-					<button type="button" class="btn dark" data-add>Add photo</button>
-					<input type="file" accept="image/*" multiple class="hide" data-file aria-label="Add photos">
-				</div>
+				${photo_box}
 				<div data-problem aria-live="assertive"></div>
 				<button type="submit" class="btn gold">Send report</button>
 				<span class="muted" style="text-align:center">Goes to the Safety Manager. You will get a report number.</span>
@@ -549,7 +934,6 @@
 		const el = $("form");
 		const f = el.elements;
 		const request_id = id();
-		const photos = []; // {id, blob, url, sent}
 		let person = null;
 		let name = null;
 		const value = (n) => (f[n] ? f[n].value : "");
@@ -604,50 +988,12 @@
 			}, 300);
 		});
 
-		// ---- photos
-		const draw = () => {
-			const box = $("[data-photos]");
-			box.innerHTML = "";
-			photos.forEach((p, i) => {
-				const fig = document.createElement("figure");
-				fig.innerHTML = `<img alt="Photo ${i + 1}" src="${p.url}">${
-					name ? "" : `<button type="button">Remove</button>`
-				}`;
-				if (!name)
-					$("button", fig).addEventListener("click", () => {
-						URL.revokeObjectURL(p.url);
-						photos.splice(photos.indexOf(p), 1);
-						draw();
-					});
-				box.appendChild(fig);
-			});
-			show($("[data-add]"), !name && photos.length < form.max_photos);
-		};
-		$("[data-add]").addEventListener("click", () => $("[data-file]").click());
-		$("[data-file]").addEventListener("change", async (e) => {
-			const files = [...e.target.files];
-			e.target.value = "";
-			problem("");
-			for (const file of files) {
-				if (photos.length >= form.max_photos) {
-					problem(`A report can have ${form.max_photos} photos.`);
-					break;
-				}
-				try {
-					const blob = await shrink(file);
-					photos.push({ id: id(), blob, url: URL.createObjectURL(blob) });
-					unsent = true;
-				} catch (error) {
-					problem("That photo could not be read. Try taking it again.");
-				}
-			}
-			draw();
-		});
-
-		// ---- send
 		const problem = (text) => {
 			$("[data-problem]").innerHTML = text ? failed({ message: text }) : "";
 		};
+		const photos = photo_picker(form.max_photos, problem);
+
+		// ---- send
 		const missing = () => {
 			if (!value("kind")) return "Choose what you are reporting.";
 			if (value("kind") === "injury") {
@@ -687,12 +1033,9 @@
 					name = (await call(INCIDENT + "report", { data })).name;
 					// The report is in: only the photos can still be resent.
 					$$("input, select, textarea", el).forEach((n) => (n.disabled = true));
-					draw();
+					photos.lock();
 				}
-				for (const p of photos.filter((x) => !x.sent)) {
-					await call(INCIDENT + "add_photo", { request_id, photo_id: p.id }, p.blob);
-					p.sent = true;
-				}
+				await photos.send(INCIDENT + "add_photo", request_id);
 			} catch (error) {
 				button.disabled = false;
 				button.textContent = name ? "Send the photos again" : "Send report";
@@ -704,7 +1047,7 @@
 				return;
 			}
 			unsent = false;
-			photos.forEach((p) => URL.revokeObjectURL(p.url));
+			photos.clear();
 			page(
 				top_bar("Report sent"),
 				`<div class="notice good" role="status"><h2>${esc(
@@ -714,6 +1057,70 @@
 				<a class="btn gold" href="#/">Done</a>`
 			);
 		});
+	}
+
+	// ------------------------------------------------------------------ photos on a form
+	const photo_box = `<div class="card"><span class="label" style="margin:0">Photos <span class="opt">(optional)</span></span>
+		<div class="photos" data-photos></div>
+		<button type="button" class="btn dark" data-add>Add photo</button>
+		<input type="file" accept="image/*" multiple class="hide" data-file aria-label="Add photos">
+	</div>`;
+
+	function photo_picker(max, problem) {
+		const photos = []; // {id, blob, url, sent}
+		let locked = false;
+		const draw = () => {
+			const box = $("[data-photos]");
+			box.innerHTML = "";
+			photos.forEach((p, i) => {
+				const fig = document.createElement("figure");
+				fig.innerHTML = `<img alt="Photo ${i + 1}" src="${p.url}">${
+					locked ? "" : `<button type="button">Remove</button>`
+				}`;
+				if (!locked)
+					$("button", fig).addEventListener("click", () => {
+						URL.revokeObjectURL(p.url);
+						photos.splice(photos.indexOf(p), 1);
+						draw();
+					});
+				box.appendChild(fig);
+			});
+			$("[data-add]").classList.toggle("hide", locked || photos.length >= max);
+		};
+		$("[data-add]").addEventListener("click", () => $("[data-file]").click());
+		$("[data-file]").addEventListener("change", async (e) => {
+			const files = [...e.target.files];
+			e.target.value = "";
+			problem("");
+			for (const file of files) {
+				if (photos.length >= max) {
+					problem(`You can add ${max} photos.`);
+					break;
+				}
+				try {
+					const blob = await shrink(file);
+					photos.push({ id: id(), blob, url: URL.createObjectURL(blob) });
+					unsent = true;
+				} catch (error) {
+					problem("That photo could not be read. Try taking it again.");
+				}
+			}
+			draw();
+		});
+		return {
+			// The record is saved: photos can only be resent now, not removed.
+			lock() {
+				locked = true;
+				draw();
+			},
+			async send(method, request_id) {
+				for (const p of photos.filter((x) => !x.sent)) {
+					await call(method, { request_id, photo_id: p.id }, p.blob);
+					p.sent = true;
+				}
+			},
+			clear: () => photos.forEach((p) => URL.revokeObjectURL(p.url)),
+		};
 	}
 
 	// Phone photos are 3-10 MB. Redrawing at 1600 px also turns iPhone HEIC into JPEG and drops
@@ -796,7 +1203,7 @@
 	function route() {
 		if (
 			unsent &&
-			!window.confirm("Leave without sending this report? It will not be saved.")
+			!window.confirm("Leave without sending? What you entered will not be saved.")
 		) {
 			history.replaceState(null, "", last_hash || "#/");
 			return;
@@ -808,6 +1215,9 @@
 		if (first === "search") search(name);
 		else if (first === "unit" && name) unit(name);
 		else if (first === "report") report();
+		else if (first === "changes") changes();
+		else if (first === "change" && name) change(name);
+		else if (first === "change-new") new_change(name);
 		else if (first === "pin") pin_page();
 		else home();
 	}
