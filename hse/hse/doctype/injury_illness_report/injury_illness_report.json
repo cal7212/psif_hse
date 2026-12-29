@@ -22,9 +22,12 @@
   "managers_name",
   "incident_location",
   "incident_date",
+  "incident_time",
   "short_description",
   "amended_from",
   "witnesses",
+  "reported_by",
+  "mobile_request_id",
   "column_break_tylb",
   "status",
   "employee_name",
@@ -427,6 +430,11 @@
    "unique": 0
   },
   {
+   "fieldname": "incident_time",
+   "fieldtype": "Time",
+   "label": "Time of Incident"
+  },
+  {
    "allow_bulk_edit": 0,
    "allow_in_quick_entry": 0,
    "allow_on_submit": 0,
@@ -567,6 +575,24 @@
    "sticky": 0,
    "translatable": 0,
    "unique": 0
+  },
+  {
+   "fieldname": "reported_by",
+   "fieldtype": "Link",
+   "label": "Reported By",
+   "options": "Employee",
+   "read_only": 1,
+   "description": "Filled when the report is sent from a phone (/ims)."
+  },
+  {
+   "fieldname": "mobile_request_id",
+   "fieldtype": "Data",
+   "label": "Phone Report ID",
+   "hidden": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "unique": 1
   },
   {
    "allow_bulk_edit": 0,
@@ -3673,7 +3699,7 @@
  "istable": 0,
  "make_attachments_public": 0,
  "max_attachments": 0,
- "modified": "2026-11-18 14:00:00.000000",
+ "modified": "2026-12-29 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "HSE",
  "name": "Injury_Illness Report",

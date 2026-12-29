@@ -1,0 +1,16 @@
+{
+	"id": "/ims",
+	"name": "PSIF IMS",
+	"short_name": "PSIF IMS",
+	"description": "Inspections, work orders and incident reports",
+	"start_url": "/ims",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#1B1D1F",
+	"theme_color": "#1B1D1F",
+	"icons": [
+		{ "src": "/assets/hse/mobile/icon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "/assets/hse/mobile/icon-512.png", "sizes": "512x512", "type": "image/png" },
+		{ "src": "/assets/hse/mobile/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}

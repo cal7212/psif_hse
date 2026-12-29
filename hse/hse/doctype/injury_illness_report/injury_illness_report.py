@@ -64,6 +64,15 @@ def apply_cap(day_counts, cap=DAY_CAP):
 
 
 class Injury_IllnessReport(Document):
+	def before_insert(self):
+		# Frappe fills a blank Employee field with the signed-in person when that is the only
+		# employee they may see. On a report sent from a phone that would name the reporter as the
+		# injured person, so keep only the people the report names (hse.mobile.incident).
+		named = self.flags.people_named
+		if named is not None:
+			for field in self.meta.get("fields", {"fieldtype": "Link", "options": "Employee"}):
+				self.set(field.fieldname, named.get(field.fieldname))
+
 	def validate(self):
 		self.set_status_label()
 		self.calculate_days()

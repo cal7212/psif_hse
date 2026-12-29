@@ -94,6 +94,7 @@ jinja = {
 		"hse.shop_qc.test_procedure.get_work_instruction",
 		"hse.hse.sds_label.get_ghs_label_data",
 		"hse.hse.supplies.get_supply_label_data",
+		"hse.mobile.api.get_ims_label_data",
 	],
 }
 # jinja = {
