@@ -13,6 +13,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint
 
+from hse.change_orders import qc_unit_link
+
 REPAIR = "Repair"
 
 # Belong to one physical unit: never copied to the other units of the order.
@@ -141,6 +143,7 @@ def copy_unit(source, unit_no: int, qty: int | None = None):
 		new.set(field, None)
 	for table in PER_UNIT_TABLES:
 		new.set(table, [])
+	new.change_orders = []
 	new.print_photos = source.print_photos
 	# same order data as the source, so the next TrulinX sync sees it unchanged
 	new.sync_hash = source.sync_hash
@@ -149,6 +152,7 @@ def copy_unit(source, unit_no: int, qty: int | None = None):
 	# Manager's approval and reason, stay removed on the copies.
 	new.flags.required_qc_copied_from = source.name
 	new.insert()
+	qc_unit_link.add_to_unit_copies(source, new)
 	return new
 
 

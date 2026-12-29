@@ -6,20 +6,21 @@
 The Deviation (QM-144) tab holds the unit's RFD. When the unit is saved the RFD:
 - fills its blanks from the unit (project name and number, dates) and numbers itself RFD-YY-NNN,
 - totals the cost breakdown,
-- writes or updates its row in the unit's Change Orders table, so approval, re-inspection and the
-  drawing revision follow the normal change order rules (QC Unit.validate_change_orders).
+- raises or updates an Internal Change Order for the unit, where it is reviewed and approved, and
+  its re-inspection and drawing revision follow the normal change order rules.
 
-Called from QC Unit.validate, before validate_change_orders.
+Called from QC Unit.validate and on_update.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import cint, cstr, flt, fmt_money, getdate, today
 
-from hse.shop_qc import change_control
+from hse.change_orders import qc_unit_link, review
 
 PENDING = "Pending"
 CUSTOMER = "Customer"
+DEVIATION = "Deviation (QM-144)"
 # Rows of the QM-144 Cost Breakdown table, loaded once when the RFD is started.
 COST_CATEGORIES = (
 	"Design Services",
@@ -43,7 +44,6 @@ def validate_unit(doc):
 	doc.rfd_date = doc.rfd_date or doc.rfd_date_issued
 	set_rfd_number(doc)
 	set_cost_lines(doc)
-	sync_change_order(doc)
 
 
 def is_started(doc) -> bool:
@@ -62,13 +62,11 @@ def set_rfd_number(doc):
 
 
 def next_rfd_number(issued) -> str:
-	"""Next RFD-YY-NNN for the year issued, after those on units and in change order rows."""
+	"""Next RFD-YY-NNN for the year issued, after those on units and on change orders."""
 	prefix = "RFD-{0}-".format(getdate(issued or today()).strftime("%y"))
 	used = frappe.get_all("QC Unit", filters={"rfd_number": ("like", prefix + "%")}, pluck="rfd_number")
 	used += frappe.get_all(
-		"QC Change Order",
-		filters={"parenttype": "QC Unit", "co_no": ("like", prefix + "%")},
-		pluck="co_no",
+		"Change Order", filters={"original_co_no": ("like", prefix + "%")}, pluck="original_co_no"
 	)
 	last = max((cint(u[len(prefix) :]) for u in used if cstr(u)[len(prefix) :].isdigit()), default=0)
 	return f"{prefix}{last + 1:03d}"
@@ -92,10 +90,10 @@ def set_cost_lines(doc):
 
 
 def find_change_order(doc, co_no):
+	"""The unit's Change Order that carries this RFD number."""
 	key = cstr(co_no).strip().upper()
-	if not key:
-		return None
-	return next((r for r in doc.get("change_orders") if cstr(r.co_no).strip().upper() == key), None)
+	line = next((r for r in doc.get("change_orders") if key and cstr(r.co_no).strip().upper() == key), None)
+	return frappe.get_doc("Change Order", line.change_order) if line else None
 
 
 def change_order_values(doc) -> dict:
@@ -113,7 +111,7 @@ def change_order_values(doc) -> dict:
 	if cstr(doc.rfd_payment_schedule).strip():
 		notes.append(_("Payment schedule: {0}").format(cstr(doc.rfd_payment_schedule).strip()))
 	return {
-		"co_no": doc.rfd_number,
+		"original_co_no": doc.rfd_number,
 		"co_date": getdate(doc.rfd_date_issued),
 		"source": doc.rfd_source,
 		# Customer request: their contact is who the RFD goes To; otherwise whoever it is From.
@@ -125,40 +123,40 @@ def change_order_values(doc) -> dict:
 
 
 def sync_change_order(doc):
-	"""Pre-fill the unit's Change Orders row for this RFD. A Pending row is kept up to date;
-	an approved, rejected or cancelled row is left alone."""
-	if not cstr(doc.rfd_description).strip() or not doc.rfd_source:
+	"""Raise the Change Order for this RFD. While Pending it is kept up to date; once approved,
+	rejected or cancelled it is left alone."""
+	if not is_started(doc) or not cstr(doc.rfd_description).strip() or not doc.rfd_source:
 		return  # Change orders need a description and a source; the form asks for both.
-	row = find_change_order(doc, doc.rfd_number)
-	if not row and doc.rfd_change_order:
-		# RFD number corrected: carry the pending row over. A decided row stays with the old RFD.
+	co = find_change_order(doc, doc.rfd_number)
+	if not co and doc.rfd_change_order:
+		# RFD number corrected: carry the pending one over. A decided one stays with the old RFD.
 		previous = find_change_order(doc, doc.rfd_change_order)
 		if previous and previous.status == PENDING:
-			row = previous
+			co = previous
 	values = change_order_values(doc)
-	if not row:
-		row = doc.append(
-			"change_orders",
-			{"status": PENDING, "change_type": change_control.default_change_type(doc.rfd_source), **values},
-		)
+	changed = co and any(cstr(co.get(k) or "") != cstr(v or "") for k, v in values.items())
+	if not co:
+		values["change_type"] = review.default_change_type(doc.rfd_source)
+		co = qc_unit_link.raise_from_unit(doc.name, DEVIATION, doc.rfd_number, values)
 		frappe.msgprint(
-			_(
-				"Change order {0} added from the RFD. Set its affected stages on the Construction Requirements tab."
-			).format(frappe.bold(doc.rfd_number)),
+			_("Change order {0} raised for the RFD. Set its affected stages there.").format(
+				frappe.utils.get_link_to_form("Change Order", co.name)
+			),
 			alert=True,
 		)
-	elif row.status == PENDING:
-		row.update(values)
-	elif any(
-		(getdate(row.get(k)) if k == "co_date" and row.get(k) else cstr(row.get(k)))
-		!= (v if k == "co_date" else cstr(v))
-		for k, v in values.items()
-	):
+	elif changed and co.status == PENDING:
+		co.update(values)
+		co.flags.system_action = True
+		co.save(ignore_permissions=True)
+	elif changed:
 		frappe.msgprint(
 			_(
 				"Change order {0} is {1}, so the RFD changes were not copied to it. Set it back to Pending to update it."
-			).format(frappe.bold(row.co_no), _(row.status)),
+			).format(frappe.bold(co.co_no), _(co.status)),
 			indicator="orange",
 			alert=True,
 		)
-	doc.rfd_change_order = row.co_no
+	if doc.rfd_change_order != co.co_no:
+		doc.rfd_change_order = co.co_no
+		frappe.db.set_value("QC Unit", doc.name, "rfd_change_order", co.co_no)
+	qc_unit_link.refresh_lines(doc)

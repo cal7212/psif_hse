@@ -29,7 +29,9 @@ class UnitTestRFDLayout(UnitTestCase):
 
 	def test_change_order_sources_match(self):
 		"""The RFD's Requested By must be a valid change order Source."""
-		co = json.loads((HERE / "doctype" / "qc_change_order" / "qc_change_order.json").read_text())
+		co = json.loads(
+			(HERE.parent / "change_orders" / "doctype" / "change_order" / "change_order.json").read_text()
+		)
 		co_source = next(f for f in co["fields"] if f["fieldname"] == "source")["options"]
 		rfd_source = next(f for f in UNIT["fields"] if f["fieldname"] == "rfd_source")["options"]
 		self.assertEqual(set(rfd_source.split("\n")), set(co_source.split("\n")))

@@ -1830,8 +1830,14 @@
    "label": "Approved Date"
   }
  ],
- "links": [],
- "modified": "2026-12-08 13:00:00.000000",
+ "links": [
+  {
+   "group": "Changes",
+   "link_doctype": "Change Order",
+   "link_fieldname": "quality_record"
+  }
+ ],
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Quality Metrics",
  "name": "Nonconformance Report",

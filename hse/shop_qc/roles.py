@@ -23,3 +23,5 @@ CANCEL_REJECTED_ROLES = (QUALITY_MANAGER, *OPERATIONS_ROLES, "System Manager")
 ENTER_FOR_OTHERS_ROLES = (QUALITY_MANAGER, PRODUCTION_MANAGER, "System Manager")
 # QM-165 4.13.3: the Design team signs off design changes that affect pressure rating or safety.
 DESIGN_TEAM = "Design Team"
+# MAN-103 4.5: approves change orders over the Territory Manager's limit or rated high risk.
+SENIOR_MANAGEMENT = "Senior Management"

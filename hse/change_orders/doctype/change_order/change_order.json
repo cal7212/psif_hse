@@ -1,0 +1,1071 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sb_head",
+  "order_type",
+  "co_date",
+  "administrative",
+  "cb_head",
+  "status",
+  "customer_co_no",
+  "original_co_no",
+  "raised_from",
+  "quality_record",
+  "sb_order",
+  "customer_name",
+  "customer_id",
+  "customer",
+  "customer_po",
+  "cb_order",
+  "trulinx_sales_order",
+  "trulinx_work_orders",
+  "project_name",
+  "company",
+  "sb_request",
+  "source",
+  "change_type",
+  "requested_by",
+  "customer_reference",
+  "cb_request",
+  "request_method",
+  "verbal_confirmed",
+  "request_attachment",
+  "from_rev",
+  "to_rev",
+  "sb_change",
+  "description",
+  "sb_units",
+  "units",
+  "tab_review",
+  "sb_review",
+  "impact_function",
+  "impact_safety",
+  "impact_customer",
+  "cb_review",
+  "impact_purchasing",
+  "impact_other_units",
+  "impact_delivered",
+  "sb_review_results",
+  "review_results",
+  "cb_review_results",
+  "reviewed_by",
+  "reviewed_on",
+  "sb_dept",
+  "material_effect",
+  "wip_effect",
+  "risk_rating",
+  "cb_dept",
+  "wip_affected",
+  "hold_placed_on",
+  "hold_released_on",
+  "hold_notes",
+  "sb_actions",
+  "actions_required",
+  "cb_actions",
+  "actions_complete",
+  "actions_verified_by",
+  "actions_verified_on",
+  "tab_price",
+  "sb_schedule",
+  "current_ship_date",
+  "revised_ship_date",
+  "schedule_effect",
+  "cb_schedule",
+  "project_effect",
+  "sb_cost",
+  "cost_lines",
+  "change_value",
+  "cb_cost",
+  "payment_effect",
+  "finance_required",
+  "finance_reviewed_by",
+  "finance_reviewed_on",
+  "tab_approval",
+  "sb_commercial",
+  "approval_level",
+  "cb_commercial",
+  "commercial_approved_by",
+  "commercial_approved_on",
+  "sb_technical",
+  "technical_approved_by",
+  "technical_approved_on",
+  "approval_quality_by",
+  "approval_operations_by",
+  "approval_design_by",
+  "cb_technical",
+  "approval_reference",
+  "approved_by",
+  "approved_on",
+  "attachment",
+  "sb_customer",
+  "customer_sent_on",
+  "customer_conditions",
+  "acceptance_attachment",
+  "cb_customer",
+  "customer_response",
+  "acceptance_method",
+  "customer_response_by",
+  "customer_response_date",
+  "incurred_costs",
+  "tab_closeout",
+  "sb_closeout",
+  "closeout_steps",
+  "sb_files",
+  "acceptance_file_name",
+  "form_file_name",
+  "cb_files",
+  "closed_by",
+  "closed_on",
+  "tab_more",
+  "sb_more",
+  "notes",
+  "cb_more",
+  "print_internal_review"
+ ],
+ "fields": [
+  {
+   "fieldname": "sb_head",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "order_type",
+   "fieldtype": "Select",
+   "label": "Order Type",
+   "options": "Internal\nCustomer",
+   "default": "Internal",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "bold": 1,
+   "description": "Internal: engineering / design or production changes (QM-165 4.13). Customer: a change the customer asked for after the PO was accepted (MAN-103)."
+  },
+  {
+   "fieldname": "co_date",
+   "fieldtype": "Date",
+   "label": "Date Received / Raised",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "administrative",
+   "fieldtype": "Check",
+   "label": "Administrative Change",
+   "depends_on": "eval:doc.order_type=='Customer'",
+   "description": "Ship-to, contacts, PO reference or similar, with no effect on price, scope, specifications or schedule (MAN-103 3.4). Approved by the Project Manager; no customer acceptance step."
+  },
+  {
+   "fieldname": "cb_head",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending\nAwaiting Customer\nApproved\nRejected\nDeclined\nCancelled\nClosed",
+   "default": "Pending",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1,
+   "read_only_depends_on": "eval:doc.order_type=='Customer'",
+   "description": "Approving sends the affected stages of each QC Unit back for re-inspection."
+  },
+  {
+   "fieldname": "customer_co_no",
+   "fieldtype": "Data",
+   "label": "Customer Change No.",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.order_type=='Customer'",
+   "in_standard_filter": 1,
+   "description": "C1, C2 and so on for each customer PO. Assigned on save."
+  },
+  {
+   "fieldname": "original_co_no",
+   "fieldtype": "Data",
+   "label": "Raised As",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "original_co_no",
+   "description": "Number given on the QC Unit: the RFD number for a deviation, BOM-nn for a missing part."
+  },
+  {
+   "fieldname": "raised_from",
+   "fieldtype": "Data",
+   "label": "Raised From",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "raised_from"
+  },
+  {
+   "fieldname": "quality_record",
+   "fieldtype": "Link",
+   "label": "Quality and Repair Record",
+   "options": "Nonconformance Report",
+   "description": "If an NCR, Rework or Repair led to this change."
+  },
+  {
+   "fieldname": "sb_order",
+   "fieldtype": "Section Break",
+   "label": "Customer Order",
+   "depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer (TrulinX)",
+   "in_standard_filter": 1,
+   "mandatory_depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "fieldname": "customer_id",
+   "fieldtype": "Data",
+   "label": "Customer ID",
+   "description": "TrulinX customer ID, e.g. GEO001. Used in the file names (SAL-206)."
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "Customer"
+  },
+  {
+   "fieldname": "customer_po",
+   "fieldtype": "Data",
+   "label": "Customer PO",
+   "mandatory_depends_on": "eval:doc.order_type=='Customer'",
+   "search_index": 1
+  },
+  {
+   "fieldname": "cb_order",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "trulinx_sales_order",
+   "fieldtype": "Data",
+   "label": "TrulinX Sales Order"
+  },
+  {
+   "fieldname": "trulinx_work_orders",
+   "fieldtype": "Data",
+   "label": "TrulinX Work Order(s)"
+  },
+  {
+   "fieldname": "project_name",
+   "fieldtype": "Data",
+   "label": "Project Name"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "sb_request",
+   "fieldtype": "Section Break",
+   "label": "Request"
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "\nCustomer\nEngineering & Design\nProduction",
+   "reqd": 0,
+   "in_standard_filter": 1,
+   "description": "Customer change orders are always from the Customer."
+  },
+  {
+   "fieldname": "change_type",
+   "fieldtype": "Select",
+   "label": "Change Type",
+   "options": "\nDesign\nProduction",
+   "description": "Design: drawings, specifications, ratings, materials or function (ISO 9001 8.3.6). Production: how the unit is built, with the design unchanged, e.g. method, sequence, substitute part or supplier (8.5.6).",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Data",
+   "label": "Requested By",
+   "description": "Customer contact, or the engineer, designer or shop lead who raised it"
+  },
+  {
+   "fieldname": "customer_reference",
+   "fieldtype": "Data",
+   "label": "Customer PO / Reference",
+   "depends_on": "eval:doc.order_type=='Customer' || doc.customer_reference"
+  },
+  {
+   "fieldname": "cb_request",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "request_method",
+   "fieldtype": "Select",
+   "label": "Received As",
+   "options": "\nRevised PO\nEmail\nVerbal",
+   "depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "fieldname": "verbal_confirmed",
+   "fieldtype": "Check",
+   "label": "Verbal Request Confirmed by Email",
+   "depends_on": "eval:doc.order_type=='Customer' && doc.request_method=='Verbal'",
+   "description": "MAN-103 4.1: confirm a verbal request back to the customer by email and save the email."
+  },
+  {
+   "fieldname": "request_attachment",
+   "fieldtype": "Attach",
+   "label": "Customer Request",
+   "depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "fieldname": "from_rev",
+   "fieldtype": "Data",
+   "label": "From Rev"
+  },
+  {
+   "fieldname": "to_rev",
+   "fieldtype": "Data",
+   "label": "To Rev",
+   "description": "Drawing / Rev on the unit comes from TrulinX; update it there as well."
+  },
+  {
+   "fieldname": "sb_change",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description of Change",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sb_units",
+   "fieldtype": "Section Break",
+   "label": "Units Affected"
+  },
+  {
+   "fieldname": "units",
+   "fieldtype": "Table",
+   "label": "QC Units",
+   "options": "Change Order Unit",
+   "description": "Each unit shows this change order in its Change Orders list. Leave empty for field / service work or an order with no QC Unit yet."
+  },
+  {
+   "fieldname": "tab_review",
+   "fieldtype": "Tab Break",
+   "label": "Review"
+  },
+  {
+   "fieldname": "sb_review",
+   "fieldtype": "Section Break",
+   "label": "Change Review (ISO 9001 8.3.6 / 8.5.6)"
+  },
+  {
+   "fieldname": "impact_function",
+   "fieldtype": "Check",
+   "label": "Affects form, fit or function"
+  },
+  {
+   "fieldname": "impact_safety",
+   "fieldtype": "Check",
+   "label": "Affects pressure rating, safety or regulatory requirements"
+  },
+  {
+   "fieldname": "impact_customer",
+   "fieldtype": "Check",
+   "label": "Affects customer requirements, price or delivery",
+   "description": "Ticked, or a Customer change: the Approval Reference must hold the customer's sign-off."
+  },
+  {
+   "fieldname": "cb_review",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "impact_purchasing",
+   "fieldtype": "Check",
+   "label": "Affects purchased parts or suppliers"
+  },
+  {
+   "fieldname": "impact_other_units",
+   "fieldtype": "Check",
+   "label": "Affects other units, stock or work in progress"
+  },
+  {
+   "fieldname": "impact_delivered",
+   "fieldtype": "Check",
+   "label": "Affects product already shipped"
+  },
+  {
+   "fieldname": "sb_review_results",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "review_results",
+   "fieldtype": "Small Text",
+   "label": "Review Results",
+   "description": "What was reviewed (feasibility, drawings, BOM, specifications, testing, part numbers) and the conclusion. Required to approve."
+  },
+  {
+   "fieldname": "cb_review_results",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Reviewed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_on",
+   "fieldtype": "Datetime",
+   "label": "Reviewed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_dept",
+   "fieldtype": "Section Break",
+   "label": "Material, Work in Process and Risk (MAN-103 4.3)",
+   "depends_on": "eval:doc.order_type=='Customer' && !doc.administrative"
+  },
+  {
+   "fieldname": "material_effect",
+   "fieldtype": "Small Text",
+   "label": "Material Effect",
+   "description": "Technical Procurement Specialist: material on order or received, and any cancellation, restocking or expedite charges."
+  },
+  {
+   "fieldname": "wip_effect",
+   "fieldtype": "Small Text",
+   "label": "WIP and Field Work Effect",
+   "description": "Production Manager: work in process or field / service work affected, and any rework."
+  },
+  {
+   "fieldname": "risk_rating",
+   "fieldtype": "Select",
+   "label": "QM-175 Risk Rating",
+   "options": "\nNot Affected\nLow\nMedium\nHigh",
+   "description": "Update the QM-175 job risk assessment if scope, technical requirements, schedule or value change. High goes to Senior Management."
+  },
+  {
+   "fieldname": "cb_dept",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "wip_affected",
+   "fieldtype": "Check",
+   "label": "Affects Work Already in Process",
+   "description": "The affected work goes on hold until the change is decided."
+  },
+  {
+   "fieldname": "hold_placed_on",
+   "fieldtype": "Date",
+   "label": "Hold Placed On",
+   "depends_on": "wip_affected"
+  },
+  {
+   "fieldname": "hold_released_on",
+   "fieldtype": "Date",
+   "label": "Hold Released On",
+   "depends_on": "wip_affected"
+  },
+  {
+   "fieldname": "hold_notes",
+   "fieldtype": "Small Text",
+   "label": "Work on Hold",
+   "depends_on": "wip_affected"
+  },
+  {
+   "fieldname": "sb_actions",
+   "fieldtype": "Section Break",
+   "label": "Actions to Prevent Adverse Impact"
+  },
+  {
+   "fieldname": "actions_required",
+   "fieldtype": "Small Text",
+   "label": "Actions Required",
+   "description": "e.g. update drawing / BOM / valve settings, change the purchase order, notify the supplier, re-test, brief the build team, contain stock or shipped units. Required to approve when any impact is ticked."
+  },
+  {
+   "fieldname": "cb_actions",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "actions_complete",
+   "fieldtype": "Check",
+   "label": "Actions Complete",
+   "description": "Tick once every action is done. Final release is blocked until it is. Quality Manager, Production Manager, Manufacturing Manager or System Manager.",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "actions_verified_by",
+   "fieldtype": "Link",
+   "label": "Actions Verified By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "actions_verified_on",
+   "fieldtype": "Datetime",
+   "label": "Actions Verified On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tab_price",
+   "fieldtype": "Tab Break",
+   "label": "Price and Schedule",
+   "depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "fieldname": "sb_schedule",
+   "fieldtype": "Section Break",
+   "label": "Effect on Schedule and Project"
+  },
+  {
+   "fieldname": "current_ship_date",
+   "fieldtype": "Date",
+   "label": "Current Ship / Completion Date"
+  },
+  {
+   "fieldname": "revised_ship_date",
+   "fieldtype": "Date",
+   "label": "Revised Ship / Completion Date"
+  },
+  {
+   "fieldname": "schedule_effect",
+   "fieldtype": "Small Text",
+   "label": "Effect on Schedule",
+   "description": "Required even when the change has no cost, e.g. No change to the ship date."
+  },
+  {
+   "fieldname": "cb_schedule",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "project_effect",
+   "fieldtype": "Small Text",
+   "label": "Effect on Project"
+  },
+  {
+   "fieldname": "sb_cost",
+   "fieldtype": "Section Break",
+   "label": "Cost Breakdown"
+  },
+  {
+   "fieldname": "cost_lines",
+   "fieldtype": "Table",
+   "label": "Cost Breakdown",
+   "options": "QC RFD Cost Line",
+   "description": "Use a negative unit price or total for a credit."
+  },
+  {
+   "fieldname": "change_value",
+   "fieldtype": "Currency",
+   "label": "Change Order Value",
+   "read_only": 1,
+   "bold": 1,
+   "description": "Net change to the order, + or -."
+  },
+  {
+   "fieldname": "cb_cost",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payment_effect",
+   "fieldtype": "Small Text",
+   "label": "Effect on Payment Terms / Progress Billing"
+  },
+  {
+   "fieldname": "finance_required",
+   "fieldtype": "Check",
+   "label": "Finance Review Required",
+   "read_only": 1,
+   "description": "Any change to price, payment terms or progress billing (MAN-103 4.4)."
+  },
+  {
+   "fieldname": "finance_reviewed_by",
+   "fieldtype": "Link",
+   "label": "Finance Reviewed By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "finance_reviewed_on",
+   "fieldtype": "Datetime",
+   "label": "Finance Reviewed On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "tab_approval",
+   "fieldtype": "Tab Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "sb_commercial",
+   "fieldtype": "Section Break",
+   "label": "Commercial Approval (MAN-103 4.5)",
+   "depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "fieldname": "approval_level",
+   "fieldtype": "Data",
+   "label": "Approver",
+   "read_only": 1,
+   "description": "From the change order value and risk rating. The dollar limit is in Change Order Settings."
+  },
+  {
+   "fieldname": "cb_commercial",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "commercial_approved_by",
+   "fieldtype": "Link",
+   "label": "Commercial Approval By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "commercial_approved_on",
+   "fieldtype": "Datetime",
+   "label": "Commercial Approval On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "sb_technical",
+   "fieldtype": "Section Break",
+   "label": "Quality / Production Approval (QM-165 4.13.3)"
+  },
+  {
+   "fieldname": "technical_approved_by",
+   "fieldtype": "Link",
+   "label": "Quality / Production Approval By",
+   "depends_on": "eval:doc.order_type=='Customer'",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "technical_approved_on",
+   "fieldtype": "Datetime",
+   "label": "Quality / Production Approval On",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.order_type=='Customer'"
+  },
+  {
+   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
+   "description": "A design change that affects pressure rating or safety is approved by the Quality Manager, the Production Manager and the Design team (QM-165 4.13.3).",
+   "fieldname": "approval_quality_by",
+   "fieldtype": "Link",
+   "label": "Quality Sign-off",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
+   "fieldname": "approval_operations_by",
+   "fieldtype": "Link",
+   "label": "Production Sign-off",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
+   "fieldname": "approval_design_by",
+   "fieldtype": "Link",
+   "label": "Design Team Sign-off",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cb_technical",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approval_reference",
+   "fieldtype": "Data",
+   "label": "Approval Reference",
+   "description": "Customer sign-off (signed change order, revised PO or email), or the engineering ECN / approval.",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Status set to Approved: the change can go ahead."
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "attachment",
+   "fieldtype": "Attach",
+   "label": "Change Order Document"
+  },
+  {
+   "fieldname": "sb_customer",
+   "fieldtype": "Section Break",
+   "label": "Customer Acceptance (MAN-103 4.6)",
+   "depends_on": "eval:doc.order_type=='Customer' && !doc.administrative"
+  },
+  {
+   "fieldname": "customer_sent_on",
+   "fieldtype": "Date",
+   "label": "Sent to Customer On",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "customer_conditions",
+   "fieldtype": "Small Text",
+   "label": "Conditions",
+   "description": "Printed on the change order form."
+  },
+  {
+   "fieldname": "acceptance_attachment",
+   "fieldtype": "Attach",
+   "label": "Customer Acceptance Document",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cb_customer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customer_response",
+   "fieldtype": "Select",
+   "label": "Customer Response",
+   "options": "\nAccepted\nDeclined",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "acceptance_method",
+   "fieldtype": "Select",
+   "label": "Accepted By Means Of",
+   "options": "\nRevised PO\nSigned Change Order Form\nConfirming Email",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "customer_response_by",
+   "fieldtype": "Data",
+   "label": "Customer Contact",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "customer_response_date",
+   "fieldtype": "Date",
+   "label": "Response Date",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "incurred_costs",
+   "fieldtype": "Small Text",
+   "label": "Costs Already Incurred",
+   "description": "Costs from a hold or a declined change, and how the Territory Manager resolved them with the customer."
+  },
+  {
+   "fieldname": "tab_closeout",
+   "fieldtype": "Tab Break",
+   "label": "Closeout",
+   "depends_on": "eval:doc.order_type=='Customer' && ['Approved','Closed'].includes(doc.status)"
+  },
+  {
+   "fieldname": "sb_closeout",
+   "fieldtype": "Section Break",
+   "label": "Update Records, Notify and File (MAN-103 4.7 to 4.9)"
+  },
+  {
+   "fieldname": "closeout_steps",
+   "fieldtype": "Table",
+   "label": "Closeout Steps",
+   "options": "Change Order Closeout Step",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "sb_files",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "acceptance_file_name",
+   "fieldtype": "Data",
+   "label": "Customer Acceptance File Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "form_file_name",
+   "fieldtype": "Data",
+   "label": "Change Order Form File Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_files",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "closed_by",
+   "fieldtype": "Link",
+   "label": "Closed By",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "closed_on",
+   "fieldtype": "Datetime",
+   "label": "Closed On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "tab_more",
+   "fieldtype": "Tab Break",
+   "label": "Notes and Print"
+  },
+  {
+   "fieldname": "sb_more",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "cb_more",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "print_internal_review",
+   "fieldtype": "Check",
+   "label": "Print Internal Review Page",
+   "depends_on": "eval:doc.order_type=='Customer'",
+   "description": "Adds the internal review as a second page. Leave off for the copy that goes to the customer."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Change Orders",
+ "name": "Change Order",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "delete": 1,
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Quality Manager",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Manufacturing Manager",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Production Manager",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Operations Manager",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Projects Manager",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Projects User",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Sales Manager",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Sales User",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Senior Management",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Design Team",
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "write": 1
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "write": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Manufacturing User",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "color": "Orange",
+   "title": "Pending"
+  },
+  {
+   "color": "Blue",
+   "title": "Awaiting Customer"
+  },
+  {
+   "color": "Green",
+   "title": "Approved"
+  },
+  {
+   "color": "Red",
+   "title": "Rejected"
+  },
+  {
+   "color": "Red",
+   "title": "Declined"
+  },
+  {
+   "color": "Gray",
+   "title": "Cancelled"
+  },
+  {
+   "color": "Gray",
+   "title": "Closed"
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "",
+ "naming_rule": "By script",
+ "document_type": "Document",
+ "default_print_format": "Change Order Form",
+ "search_fields": "customer_name,customer_po,customer_co_no,description"
+}

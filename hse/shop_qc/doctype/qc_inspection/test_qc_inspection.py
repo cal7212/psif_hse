@@ -446,6 +446,9 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 	def clear_unit(self, unit):
 		if not frappe.db.exists("QC Unit", unit):
 			return
+		for name in frappe.get_all("Change Order Unit", {"qc_unit": unit}, pluck="parent"):
+			frappe.db.delete("Change Order Unit", {"parent": name})
+			frappe.db.delete("Change Order", {"name": name})
 		# Remove records left by earlier tests directly; cancelling would trip the
 		# "resolved by this re-inspection" guard.
 		names = frappe.get_all("QC Inspection", {"qc_unit": unit}, pluck="name")
@@ -1617,209 +1620,66 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		doc.save()
 		self.assertEqual(next(r for r in doc.items if r.check_item == "Fluid").text_value, "ISO VG 32")
 
+	def change_order(self, **values):
+		return frappe.get_doc(
+			{
+				"doctype": "Change Order",
+				"order_type": "Internal",
+				"source": "Engineering & Design",
+				"units": [{"qc_unit": WO, "affected_stages": values.pop("affected_stages", None)}],
+				**values,
+			}
+		).insert()
+
 	def test_change_order_sends_stage_back(self):
+		from hse.change_orders.doctype.change_order.change_order import approve
 		from hse.shop_qc.utils import get_accepted_by_stage, get_stage_progress
 
 		first = self.make("_T Assembly")
-		self.assertEqual(get_accepted_by_stage(WO)["_T Assembly"].name, first.name)
-
-		unit = frappe.get_doc("QC Unit", WO)
-		unit.append(
-			"change_orders",
-			{
-				"co_no": "CO-1",
-				"source": "Engineering & Design",
-				"description": "Move the filter",
-				"affected_stages": "_T Assembly",
-			},
+		co = self.change_order(
+			description="Move the filter",
+			review_results="Filter moved 6 in.; same element, no flow or pressure impact.",
+			affected_stages="_T Assembly",
 		)
-		unit.save()
-		self.assertFalse(unit.change_orders[0].superseded_inspections)  # still pending
-		self.assertIn("_T Assembly", get_accepted_by_stage(WO))
-
-		unit.change_orders[0].status = "Approved"
-		with self.assertRaisesRegex(frappe.ValidationError, "change review"):
-			unit.save()  # ISO 9001 8.3.6: no approval without review results
-		unit.reload()
-		unit.change_orders[0].review_results = "Filter moved 6 in.; same element, no flow or pressure impact."
-		unit.change_orders[0].status = "Approved"
-		unit.save()
-		co = unit.change_orders[0]
-		self.assertEqual(co.change_type, "Design")
-		self.assertEqual(co.reviewed_by, frappe.session.user)
-		self.assertEqual(co.superseded_inspections, first.name)
-		self.assertTrue(co.approved_on)
+		self.assertEqual(get_accepted_by_stage(WO)["_T Assembly"].name, first.name)  # still pending
+		approve(co.name)
+		line = frappe.get_doc("QC Unit", WO).change_orders[0]
+		self.assertEqual((line.change_order, line.superseded_inspections), (co.name, first.name))
 		self.assertNotIn("_T Assembly", get_accepted_by_stage(WO))
 		row = next(r for r in get_stage_progress(WO) if r["stage"] == "_T Assembly")
-		self.assertIn("CO-1", row["status"])
-
-		unit.reload()
-		unit.change_orders[0].affected_stages = ""
-		with self.assertRaises(frappe.ValidationError):
-			unit.save()  # approved: stages are locked
-		unit.reload()
+		self.assertIn(co.name, row["status"])
 
 		second = self.make("_T Assembly")  # the stage can be inspected again
 		self.assertEqual(get_accepted_by_stage(WO)["_T Assembly"].name, second.name)
-
-		unit.reload()
-		unit.append(
-			"change_orders",
-			{"co_no": "CO-2", "source": "Customer", "description": "x", "affected_stages": "No Such Stage"},
-		)
-		with self.assertRaises(frappe.ValidationError):
-			unit.save()
-
-	def test_change_review_rules(self):
-		"""ISO 9001 8.3.6 / 8.5.6: impacts need actions, customer changes need sign-off, and the
-		review record is frozen once approved."""
-		unit = frappe.get_doc("QC Unit", WO)
-		unit.append(
-			"change_orders",
-			{
-				"co_no": "CO-R1",
-				"source": "Customer",
-				"description": "Customer wants a larger reservoir",
-				"impact_function": 1,
-				"review_results": "Reservoir 40 to 60 gal; frame and lifting lugs re-checked.",
-				"status": "Approved",
-			},
-		)
-		with self.assertRaisesRegex(frappe.ValidationError, "Actions Required.*Approval Reference"):
-			unit.save()
-		unit.reload()
-		unit.append(
-			"change_orders",
-			{
-				"co_no": "CO-R1",
-				"source": "Customer",
-				"description": "Customer wants a larger reservoir",
-				"impact_function": 1,
-				"review_results": "Reservoir 40 to 60 gal; frame and lifting lugs re-checked.",
-				"actions_required": "Update drawing to Rev C; revise BOM; re-run level switch check.",
-				"approval_reference": "Signed CO from customer 2026-11-20",
-				"status": "Approved",
-			},
-		)
-		unit.save()
-		co = unit.change_orders[0]
-		self.assertTrue(co.approved_by and co.reviewed_by)
-		self.assertFalse(co.actions_complete)
-
-		unit.reload()
-		unit.change_orders[0].review_results = "Rewritten after approval"
-		with self.assertRaises(frappe.ValidationError):
-			unit.save()  # approved: the review record is locked
-		unit.reload()
-
-		unit.change_orders[0].actions_complete = 1
-		unit.save()
-		self.assertEqual(unit.change_orders[0].actions_verified_by, frappe.session.user)
-
-		unit.change_orders[0].status = "Pending"  # withdrawing approval reopens the actions
-		unit.save()
-		self.assertFalse(unit.change_orders[0].actions_complete)
-		self.assertFalse(unit.change_orders[0].actions_verified_by)
-
-	def test_production_change_type_from_source(self):
-		unit = frappe.get_doc("QC Unit", WO)
-		unit.append(
-			"change_orders",
-			{"co_no": "CO-P1", "source": "Production", "description": "Substitute equivalent fitting"},
-		)
-		unit.save()
-		self.assertEqual(unit.change_orders[0].change_type, "Production")
+		co.reload()
+		co.notes = "A later save does not set the new inspection aside"
+		co.save()
+		self.assertEqual(get_accepted_by_stage(WO)["_T Assembly"].name, second.name)
 
 	def test_open_change_order_blocks_release(self):
-		from hse.shop_qc.change_control import open_change_orders
+		from hse.change_orders.doctype.change_order.change_order import approve
 
 		self.make("_T Assembly")
 		self.make("_T Test", reading=3000)
-		unit = frappe.get_doc("QC Unit", WO)
-		unit.append(
-			"change_orders",
-			{
-				"co_no": "CO-B1",
-				"source": "Engineering & Design",
-				"description": "Change relief cartridge",
-				"impact_function": 1,
-			},
+		co = self.change_order(
+			description="Change relief cartridge",
+			impact_function=1,
+			review_results="Same cartridge family, setting unchanged at 3000 psi.",
+			actions_required="Update valve settings sheet; record new part on BOM.",
 		)
-		unit.save()
-		self.assertEqual(open_change_orders(WO), ["CO-B1 (pending approval)"])
 		release = self.make("_T Release", submit=False)
-		with self.assertRaisesRegex(frappe.ValidationError, "open change orders"):
+		with self.assertRaisesRegex(frappe.ValidationError, "pending approval"):
 			release.submit()
-
-		unit.reload()
-		row = unit.change_orders[0]
-		row.review_results = "Same cartridge family, setting unchanged at 3000 psi."
-		row.actions_required = "Update valve settings sheet; record new part on BOM."
-		row.status = "Approved"
-		unit.save()
-		self.assertEqual(open_change_orders(WO), ["CO-B1 (actions not complete)"])
+		approve(co.name)
 		release.reload()
-		with self.assertRaisesRegex(frappe.ValidationError, "open change orders"):
+		with self.assertRaisesRegex(frappe.ValidationError, "actions not complete"):
 			release.submit()
-
-		unit.reload()
-		unit.change_orders[0].actions_complete = 1
-		unit.save()
-		self.assertEqual(open_change_orders(WO), [])
+		co.reload()
+		co.actions_complete = 1
+		co.save()
 		release.reload()
 		release.submit()
 		self.assertEqual(self.status(), "Released")
-
-	def test_design_safety_change_needs_three_signoffs(self):
-		"""QM-165 4.13.3: a design change affecting pressure rating or safety stays Pending until the
-		Quality Manager, the Production Manager and the Design team have each signed off."""
-		from hse.shop_qc.doctype.qc_unit.qc_unit import sign_off_change_order
-
-		def user_with(email, role):
-			if not frappe.db.exists("User", email):
-				frappe.get_doc(
-					{
-						"doctype": "User",
-						"email": email,
-						"first_name": role,
-						"send_welcome_email": 0,
-						"roles": [{"role": role}],
-					}
-				).insert(ignore_permissions=True)
-			return email
-
-		pm = user_with("_t_production_manager@example.com", "Production Manager")
-		design = user_with("_t_design_team@example.com", "Design Team")
-		unit = frappe.get_doc("QC Unit", WO)
-		unit.append(
-			"change_orders",
-			{
-				"co_no": "CO-S1",
-				"source": "Engineering & Design",
-				"description": "Raise relief setting to 3200 psi",
-				"impact_safety": 1,
-				"review_results": "Pressure rating of manifold confirmed at 5000 psi.",
-				"actions_required": "Update valve settings sheet.",
-			},
-		)
-		unit.save()
-		self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Pending")  # Quality (Administrator)
-		self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Pending")  # same person: no second function
-		frappe.set_user(design)
-		try:
-			self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Pending")
-		finally:
-			frappe.set_user("Administrator")
-		frappe.set_user(pm)
-		try:
-			self.assertEqual(sign_off_change_order(WO, "CO-S1"), "Approved")
-		finally:
-			frappe.set_user("Administrator")
-		row = frappe.get_doc("QC Unit", WO).change_orders[0]
-		self.assertEqual(
-			(row.approval_quality_by, row.approval_operations_by, row.approval_design_by),
-			("Administrator", pm, design),
-		)
 
 	def test_bom_revision_change_needs_rerelease(self):
 		"""QM-165 4.12.2: a BOM change after release needs a new BOM Rev and a re-release."""
@@ -1997,7 +1857,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 
 	def test_not_on_bom_part_raises_change_order(self):
 		"""QM-165 4.16.1: a part not on the BOM is a BOM error with a Pending change order."""
-		from hse.shop_qc.change_control import open_change_orders
+		from hse.change_orders.qc_unit_link import open_change_orders
 
 		asm = self.make("_T Assembly", submit=False)
 		asm.append(
@@ -2010,6 +1870,7 @@ class IntegrationTestQCInspection(IntegrationTestCase):
 		row = unit.change_orders[0]
 		self.assertEqual((row.co_no, row.status, row.source), ("BOM-01", "Pending", "Engineering & Design"))
 		self.assertIn("_T-RF-1", row.description)
+		self.assertEqual(frappe.db.get_value("Change Order", row.change_order, "raised_from"), "Missing Part")
 		unit.append(
 			"missing_parts",
 			{"item_description": "Gauge snubber", "part_number": "_T-GS-1", "qty": 1, "reason": "Not on BOM"},

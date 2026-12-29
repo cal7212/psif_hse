@@ -10,6 +10,7 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.model.naming import make_autoname
 from frappe.utils import cint, cstr, escape_html, flt, get_datetime, getdate, now_datetime
 
+from hse.change_orders import qc_unit_link
 from hse.hse.instruments import (
 	AMPS_TYPES,
 	CLEANLINESS_TYPES,
@@ -25,7 +26,7 @@ from hse.hse.instruments import (
 	needs_instrument,
 	pick,
 )
-from hse.shop_qc import change_control, missing_parts, sub_assemblies
+from hse.shop_qc import missing_parts, sub_assemblies
 from hse.shop_qc.doctype.qc_stage.qc_stage import needs_inspector_skill, shop_requires_skill
 from hse.shop_qc.doctype.qc_unit.qc_unit import CUSTOMER_SPEC, format_iso_code, hose_spec, iso_within
 from hse.shop_qc.roles import CANCEL_REJECTED_ROLES, ENTER_FOR_OTHERS_ROLES
@@ -1401,7 +1402,7 @@ class QCInspection(Document):
 					),
 					title=_("Release Blocked"),
 				)
-		change_control.check_release(self.qc_unit)  # ISO 9001 8.3.6 / 8.5.6: changes closed out
+		qc_unit_link.check_release(self.qc_unit)  # ISO 9001 8.3.6 / 8.5.6: changes closed out
 		self.check_required_documents()
 		open_ncs = count_open_ncs(self.qc_unit)
 		if open_ncs:

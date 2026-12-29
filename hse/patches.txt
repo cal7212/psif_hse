@@ -49,3 +49,5 @@ hse.patches.document_control_register
 hse.patches.shop_qc_test_procedure_template
 hse.patches.shop_qc_performed_by_employee
 hse.patches.mobile_permissions
+hse.patches.change_orders_from_qc_units
+hse.patches.add_change_orders_desktop_icon

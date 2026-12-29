@@ -5,6 +5,7 @@
  "editable_grid": 0,
  "engine": "InnoDB",
  "field_order": [
+  "change_order",
   "co_no",
   "co_date",
   "source",
@@ -19,95 +20,81 @@
   "approval_reference",
   "approved_by",
   "approved_on",
-  "approval_quality_by",
-  "approval_operations_by",
-  "approval_design_by",
-  "attachment",
-  "sb_review",
-  "impact_function",
-  "impact_safety",
-  "impact_customer",
-  "cb_review",
-  "impact_purchasing",
-  "impact_other_units",
-  "impact_delivered",
-  "sb_review_results",
-  "review_results",
-  "cb_review_results",
-  "reviewed_by",
-  "reviewed_on",
-  "sb_actions",
   "actions_required",
-  "cb_actions",
   "actions_complete",
-  "actions_verified_by",
-  "actions_verified_on",
   "sb_stages",
   "affected_stages",
-  "pick_stages",
-  "superseded_inspections",
-  "notes"
+  "superseded_inspections"
  ],
  "fields": [
+  {
+   "fieldname": "change_order",
+   "fieldtype": "Link",
+   "label": "Change Order",
+   "options": "Change Order",
+   "in_list_view": 1,
+   "columns": 2,
+   "search_index": 1,
+   "read_only": 1
+  },
   {
    "fieldname": "co_no",
    "fieldtype": "Data",
    "label": "CO No.",
-   "reqd": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "read_only": 1
   },
   {
    "fieldname": "co_date",
    "fieldtype": "Date",
    "label": "Date",
-   "reqd": 1,
-   "default": "Today",
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "read_only": 1
   },
   {
    "fieldname": "source",
    "fieldtype": "Select",
    "label": "Source",
    "options": "\nCustomer\nEngineering & Design\nProduction",
-   "reqd": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "read_only": 1
   },
   {
    "fieldname": "change_type",
    "fieldtype": "Select",
    "label": "Change Type",
    "options": "\nDesign\nProduction",
-   "in_list_view": 1,
-   "columns": 1,
-   "description": "Design: drawings, specifications, ratings, materials or function (ISO 9001 8.3.6). Production: how the unit is built, with the design unchanged, e.g. method, sequence, substitute part or supplier (8.5.6)."
+   "read_only": 1
   },
   {
    "fieldname": "requested_by",
    "fieldtype": "Data",
    "label": "Requested By",
-   "description": "Customer contact, or the engineer, designer or shop lead who raised it"
+   "read_only": 1
   },
   {
    "fieldname": "customer_reference",
    "fieldtype": "Data",
    "label": "Customer PO / Reference",
-   "depends_on": "eval:doc.source=='Customer'"
+   "depends_on": "eval:doc.source=='Customer'",
+   "read_only": 1
   },
   {
    "fieldname": "description",
    "fieldtype": "Small Text",
    "label": "Change",
-   "reqd": 1,
    "in_list_view": 1,
-   "columns": 3
+   "columns": 3,
+   "read_only": 1
   },
   {
    "fieldname": "from_rev",
    "fieldtype": "Data",
-   "label": "From Rev"
+   "label": "From Rev",
+   "read_only": 1
   },
   {
    "fieldname": "to_rev",
@@ -115,7 +102,7 @@
    "label": "To Rev",
    "in_list_view": 1,
    "columns": 1,
-   "description": "Drawing / Rev on the unit comes from TrulinX; update it there as well."
+   "read_only": 1
   },
   {
    "fieldname": "cb_co",
@@ -126,17 +113,15 @@
    "fieldtype": "Select",
    "label": "Status",
    "options": "Pending\nApproved\nRejected\nCancelled",
-   "default": "Pending",
-   "reqd": 1,
    "in_list_view": 1,
    "columns": 1,
-   "description": "Approving sends the affected stages back for re-inspection. Quality Manager, Production Manager, Manufacturing Manager or System Manager. A design change that affects pressure rating or safety needs the Quality, Production and Design Team sign-offs; it stays Pending until all three are in."
+   "read_only": 1
   },
   {
    "fieldname": "approval_reference",
    "fieldtype": "Data",
    "label": "Approval Reference",
-   "description": "Signed customer change order, or the engineering ECN / approval"
+   "read_only": 1
   },
   {
    "fieldname": "approved_by",
@@ -152,134 +137,15 @@
    "read_only": 1
   },
   {
-   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
-   "description": "A design change that affects pressure rating or safety is approved by the Quality Manager, the Production Manager and the Design team (QM-165 4.13.3).",
-   "fieldname": "approval_quality_by",
-   "fieldtype": "Link",
-   "label": "Quality Sign-off",
-   "options": "User",
-   "read_only": 1
-  },
-  {
-   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
-   "fieldname": "approval_operations_by",
-   "fieldtype": "Link",
-   "label": "Production Sign-off",
-   "options": "User",
-   "read_only": 1
-  },
-  {
-   "depends_on": "eval:doc.change_type=='Design' && doc.impact_safety",
-   "fieldname": "approval_design_by",
-   "fieldtype": "Link",
-   "label": "Design Team Sign-off",
-   "options": "User",
-   "read_only": 1
-  },
-  {
-   "fieldname": "attachment",
-   "fieldtype": "Attach",
-   "label": "Change Order Document"
-  },
-  {
-   "fieldname": "sb_review",
-   "fieldtype": "Section Break",
-   "label": "Change Review (ISO 9001 8.3.6 / 8.5.6)"
-  },
-  {
-   "fieldname": "impact_function",
-   "fieldtype": "Check",
-   "label": "Affects form, fit or function"
-  },
-  {
-   "fieldname": "impact_safety",
-   "fieldtype": "Check",
-   "label": "Affects pressure rating, safety or regulatory requirements"
-  },
-  {
-   "fieldname": "impact_customer",
-   "fieldtype": "Check",
-   "label": "Affects customer requirements, price or delivery",
-   "description": "Ticked, or a Customer change: the Approval Reference must hold the customer's sign-off."
-  },
-  {
-   "fieldname": "cb_review",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "impact_purchasing",
-   "fieldtype": "Check",
-   "label": "Affects purchased parts or suppliers"
-  },
-  {
-   "fieldname": "impact_other_units",
-   "fieldtype": "Check",
-   "label": "Affects other units, stock or work in progress"
-  },
-  {
-   "fieldname": "impact_delivered",
-   "fieldtype": "Check",
-   "label": "Affects product already shipped"
-  },
-  {
-   "fieldname": "sb_review_results",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "review_results",
-   "fieldtype": "Small Text",
-   "label": "Review Results",
-   "description": "What was reviewed and the conclusion: why the change keeps the unit conforming, or what must be done so it does. Required to approve."
-  },
-  {
-   "fieldname": "cb_review_results",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "reviewed_by",
-   "fieldtype": "Link",
-   "label": "Reviewed By",
-   "options": "User",
-   "read_only": 1
-  },
-  {
-   "fieldname": "reviewed_on",
-   "fieldtype": "Datetime",
-   "label": "Reviewed On",
-   "read_only": 1
-  },
-  {
-   "fieldname": "sb_actions",
-   "fieldtype": "Section Break",
-   "label": "Actions to Prevent Adverse Impact"
-  },
-  {
    "fieldname": "actions_required",
    "fieldtype": "Small Text",
    "label": "Actions Required",
-   "description": "e.g. update drawing / BOM / valve settings, change the purchase order, notify the supplier, re-test, brief the build team, contain stock or shipped units. Required to approve when any impact is ticked."
-  },
-  {
-   "fieldname": "cb_actions",
-   "fieldtype": "Column Break"
+   "read_only": 1
   },
   {
    "fieldname": "actions_complete",
    "fieldtype": "Check",
    "label": "Actions Complete",
-   "description": "Tick once every action is done. Final release is blocked until it is. Quality Manager, Production Manager, Manufacturing Manager or System Manager."
-  },
-  {
-   "fieldname": "actions_verified_by",
-   "fieldtype": "Link",
-   "label": "Actions Verified By",
-   "options": "User",
-   "read_only": 1
-  },
-  {
-   "fieldname": "actions_verified_on",
-   "fieldtype": "Datetime",
-   "label": "Actions Verified On",
    "read_only": 1
   },
   {
@@ -291,29 +157,18 @@
    "fieldname": "affected_stages",
    "fieldtype": "Small Text",
    "label": "Affected Stages",
-   "description": "One QC stage per line. Accepted inspections of these stages from before approval no longer count; each stage needs a new accepted inspection."
-  },
-  {
-   "fieldname": "pick_stages",
-   "fieldtype": "Button",
-   "label": "Select Stages"
+   "read_only": 1
   },
   {
    "fieldname": "superseded_inspections",
    "fieldtype": "Small Text",
    "label": "Inspections to Repeat",
-   "read_only": 1,
-   "description": "Accepted inspections set aside when this change order was approved."
-  },
-  {
-   "fieldname": "notes",
-   "fieldtype": "Small Text",
-   "label": "Notes"
+   "read_only": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 13:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Change Order",

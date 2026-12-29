@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, cstr, escape_html, flt, format_datetime, now_datetime, today
 
+from hse.change_orders import qc_unit_link
 from hse.quality_metrics.rework import REWORK, description_values
 
 TABLE = "missing_parts"
@@ -93,21 +94,10 @@ def validate_unit(unit) -> None:
 	before = unit.get_doc_before_save()
 	old = {r.name: r for r in before.get(TABLE)} if before else {}
 	stamp_rows(unit.get(TABLE), old, current_employee())
-	used = {cstr(r.co_no).strip().upper() for r in unit.get("change_orders")}
-	for row in unit.get(TABLE):
-		if row.reason == NOT_ON_BOM and not row.change_order and cstr(row.item_description).strip():
-			values = bom_change_order(row, used)
-			unit.append("change_orders", values)
-			row.change_order = values["co_no"]
 
 
-def bom_change_order(part, used: set) -> dict:
+def bom_change_order(part) -> dict:
 	"""A Pending change order for the BOM owner to add a part that was needed but not on the BOM."""
-	n = 1
-	while f"BOM-{n:02d}" in used:
-		n += 1
-	co_no = f"BOM-{n:02d}"
-	used.add(co_no)
 	reporter = (
 		frappe.db.get_value("Employee", part.reported_by, "employee_name")
 		if part.get("reported_by")
@@ -118,11 +108,9 @@ def bom_change_order(part, used: set) -> dict:
 	if where:
 		description += " " + _("Reported at {0}.").format(where)
 	return {
-		"co_no": co_no,
 		"co_date": today(),
 		"source": "Engineering & Design",
 		"change_type": "Design",
-		"status": "Pending",
 		"requested_by": reporter,
 		"description": description,
 		"notes": _("Raised from the missing parts list (QM-165 4.16.1). The BOM owner corrects the BOM."),
@@ -130,7 +118,7 @@ def bom_change_order(part, used: set) -> dict:
 
 
 def add_bom_change_orders(qc_unit: str) -> bool:
-	"""Parts saved straight to the unit from an inspection: add their change orders the same way."""
+	"""Raise a Change Order for each part on the unit that is not on the BOM."""
 	parts = frappe.get_all(
 		CHILD,
 		filters={
@@ -146,31 +134,25 @@ def add_bom_change_orders(qc_unit: str) -> bool:
 	parts = [p for p in parts if cstr(p.item_description).strip()]
 	if not parts:
 		return False
-	existing = frappe.get_all(
-		"QC Change Order",
-		filters={"parenttype": "QC Unit", "parent": qc_unit, "parentfield": "change_orders"},
-		fields=["co_no", "idx"],
+	used = set(
+		frappe.get_all("QC Change Order", filters={"parenttype": "QC Unit", "parent": qc_unit}, pluck="co_no")
 	)
-	used = {cstr(r.co_no).strip().upper() for r in existing}
-	idx = max([cint(r.idx) for r in existing] or [0]) + 1
+	n = 1
 	for p in parts:
-		values = bom_change_order(p, used)
-		frappe.get_doc(
-			{
-				"doctype": "QC Change Order",
-				"parenttype": "QC Unit",
-				"parent": qc_unit,
-				"parentfield": "change_orders",
-				"idx": idx,
-				**values,
-			}
-		).db_insert()
-		frappe.db.set_value(CHILD, p.name, "change_order", values["co_no"], update_modified=False)
-		idx += 1
+		while f"BOM-{n:02d}" in used:
+			n += 1
+		co_no = f"BOM-{n:02d}"
+		used.add(co_no)
+		qc_unit_link.raise_from_unit(qc_unit, "Missing Part", co_no, bom_change_order(p))
+		frappe.db.set_value(CHILD, p.name, "change_order", co_no, update_modified=False)
 	return True
 
 
 def on_update_unit(unit) -> None:
+	if add_bom_change_orders(unit.name):
+		qc_unit_link.refresh_lines(unit)
+		for row in unit.get(TABLE):
+			row.change_order = frappe.db.get_value(CHILD, row.name, "change_order")
 	sync_ncr(unit.name)
 	refresh_drafts(unit.name)
 	# Raising the NCR puts the unit on QC Hold, which moves its modified; keep the open form current.

@@ -1,0 +1,74 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sb_authority",
+  "territory_manager_limit",
+  "sb_form",
+  "form_number",
+  "cb_form",
+  "form_revision"
+ ],
+ "fields": [
+  {
+   "fieldname": "sb_authority",
+   "fieldtype": "Section Break",
+   "label": "Approval Authority (MAN-103 4.5)"
+  },
+  {
+   "fieldname": "territory_manager_limit",
+   "fieldtype": "Currency",
+   "label": "Territory Manager Limit",
+   "non_negative": 1,
+   "description": "Largest net change, + or -, that the Territory Manager can approve. Until this is set, every change with a value goes to Senior Management."
+  },
+  {
+   "fieldname": "sb_form",
+   "fieldtype": "Section Break",
+   "label": "Change Order Form"
+  },
+  {
+   "fieldname": "form_number",
+   "fieldtype": "Data",
+   "label": "Form Number",
+   "description": "Printed in the form title once it is issued by document control."
+  },
+  {
+   "fieldname": "cb_form",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "form_revision",
+   "fieldtype": "Data",
+   "label": "Form Revision",
+   "default": "Rev. 0: 12/26"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Change Orders",
+ "name": "Change Order Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Senior Management",
+   "read": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "issingle": 1,
+ "description": "Approval limit and form number for Change Orders (MAN-103)."
+}

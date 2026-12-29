@@ -8,8 +8,9 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, cstr, flt, now_datetime, today
 
+from hse.change_orders import qc_unit_link
 from hse.quality_metrics import repair
-from hse.shop_qc import change_control, missing_parts, release, rfd, sub_assemblies, test_procedure
+from hse.shop_qc import missing_parts, release, rfd, sub_assemblies, test_procedure
 from hse.shop_qc.multi_unit import (
 	hose_build_name,
 	unit_base,
@@ -23,9 +24,6 @@ from hse.shop_qc.unit_stages import create_draft_inspections, note_stage_removal
 from hse.shop_qc.utils import LOCKED_STATUSES, update_unit_status
 
 REPAIR = "Repair"
-CO_APPROVED = "Approved"
-CO_APPROVER_ROLES = change_control.APPROVER_ROLES
-CO_LOCKED_FIELDS = ("co_no", "affected_stages", *change_control.REVIEW_LOCKED_FIELDS)
 PMG_TAG = re.compile(r"^PMG-?\d+$")
 MAX_PMG = 10
 PUMP_TYPES = ("Gear", "Vane", "Fixed Piston", "Variable Piston", "Screw", "Other")
@@ -127,18 +125,16 @@ class QCUnit(Document):
 		self.validate_status_change()
 		self.validate_cancelled_disposition()
 		missing_parts.validate_unit(self)
-		rfd.validate_unit(self)  # QM-144: pre-fills its Change Orders row
-		self.validate_change_orders()
+		rfd.validate_unit(self)
+		qc_unit_link.guard_lines(self)  # change orders live in Change Order; the unit only shows them
 		release.validate_unit(self)  # QM-400 8.5.1 build package, 8.6 release, 8.5.2 weld trace
 		repair.validate_qc_unit(self)  # link to the Quality and Repair Record for its RA Number
 
 	def on_update(self):
 		note_stage_removals(self)  # QM-165 4.1.5
+		rfd.sync_change_order(self)  # QM-144: raises its Change Order
 		missing_parts.on_update_unit(self)
 		repair.on_update_qc_unit(self)
-		if self.flags.change_orders_approved and not self.flags.in_insert:
-			# Approved change orders sent stages back: give each one a new draft inspection.
-			create_draft_inspections(self)
 		if self.has_value_changed("installed_in") and not self.flags.in_insert:
 			# Linked or unlinked: its test stages now follow (or no longer follow) the parent unit.
 			status = update_unit_status(self.name, update_modified=False)
@@ -182,6 +178,7 @@ class QCUnit(Document):
 		if inspections:
 			frappe.msgprint(_("Deleted QC Inspections: {0}").format(", ".join(inspections)), alert=True)
 		repair.on_trash_qc_unit(self)
+		qc_unit_link.on_trash_unit(self)
 
 	def is_repair_shop(self) -> bool:
 		return bool(self.shop and cint(frappe.db.get_value("Build Shop", self.shop, "is_repair_shop")))
@@ -528,121 +525,6 @@ class QCUnit(Document):
 					_("Hose Tag {0} is already used on {1}.").format(other[0].hose_tag, other[0].parent)
 				)
 
-	def validate_change_orders(self):
-		"""Change orders from the customer, engineering / design or production. Each one is reviewed
-		before approval (ISO 9001 8.3.6 / 8.5.6, see change_control). Approving one sets aside the
-		accepted inspections of the stages it affects, so those stages must be inspected again."""
-		before = self.get_doc_before_save()
-		old = {r.name: r for r in (before.get("change_orders") if before else [])}
-		unit_stages = {r.stage for r in self.get("qc_stages")}
-		if not unit_stages and not self.is_new():
-			from hse.shop_qc.utils import get_stages
-
-			unit_stages = {s.name for s in get_stages(self.name)}
-		seen = set()
-		approvals = []
-		for row in self.get("change_orders"):
-			row.co_no = cstr(row.co_no).strip()
-			if row.co_no.upper() in seen:
-				frappe.throw(_("Change order {0} is listed twice.").format(frappe.bold(row.co_no)))
-			seen.add(row.co_no.upper())
-			stages = list(
-				dict.fromkeys(s.strip() for s in cstr(row.affected_stages).splitlines() if s.strip())
-			)
-			unknown = [s for s in stages if s not in unit_stages]
-			if unknown:
-				frappe.throw(
-					_("Change order {0}: {1} is not a QC stage of this unit.").format(
-						frappe.bold(row.co_no), ", ".join(unknown)
-					)
-				)
-			row.affected_stages = "\n".join(stages) or None
-			prev = old.get(row.name)
-			was_approved = bool(prev and prev.status == CO_APPROVED)
-			if was_approved:
-				for field in CO_LOCKED_FIELDS:
-					if cstr(row.get(field)) != cstr(prev.get(field)):
-						frappe.throw(
-							_(
-								"Change order {0} is approved: set it back to Pending before changing {1}."
-							).format(frappe.bold(row.co_no), _(row.meta.get_label(field)))
-						)
-			roles = change_control.approver_roles(row)
-			if (row.status == CO_APPROVED) != was_approved:
-				if not set(frappe.get_roles()) & set(roles):
-					frappe.throw(
-						_("Only a {0} can approve change order {1} or withdraw its approval.").format(
-							" / ".join(_(r) for r in roles), frappe.bold(row.co_no)
-						)
-					)
-			change_control.carry_signoffs(row, prev)
-			if row.status == CO_APPROVED and not was_approved and change_control.needs_design_signoff(row):
-				missing = change_control.record_signoff(row)
-				if missing:
-					# QM-165 4.13.3: stays Pending until Quality, Production and Design Team sign off.
-					row.status = "Pending"
-					frappe.msgprint(
-						_("Change order {0}: sign-off recorded. Still needed: {1}.").format(
-							frappe.bold(row.co_no), ", ".join(missing)
-						),
-						indicator="orange",
-						alert=True,
-					)
-			change_control.validate_row(row, prev, approving=row.status == CO_APPROVED and not was_approved)
-			if row.status != CO_APPROVED:
-				row.approved_by = row.approved_on = row.superseded_inspections = None
-			elif not was_approved:
-				approvals.append((row, stages))
-		for row, stages in approvals:
-			row.approved_by = frappe.session.user
-			row.approved_on = now_datetime()
-			done = (
-				frappe.get_all(
-					"QC Inspection",
-					filters={
-						"qc_unit": self.name,
-						"stage": ("in", stages),
-						"docstatus": 1,
-						"status": "Accepted",
-					},
-					pluck="name",
-				)
-				if stages and not self.is_new()
-				else []
-			)
-			row.superseded_inspections = "\n".join(done) or None
-			change_control.after_approval(self, row)
-			if done:
-				self.flags.change_orders_approved = True
-				frappe.msgprint(
-					_("Change order {0}: {1} must be inspected again.").format(
-						frappe.bold(row.co_no), ", ".join(stages)
-					),
-					indicator="orange",
-					alert=True,
-				)
-		latest = next(
-			(
-				r
-				for r in sorted(self.get("change_orders"), key=lambda r: cstr(r.approved_on), reverse=True)
-				if r.status == CO_APPROVED and r.to_rev
-			),
-			None,
-		)
-		if (
-			approvals
-			and latest
-			and self.drawing_rev
-			and cstr(latest.to_rev).strip() not in cstr(self.drawing_rev)
-		):
-			frappe.msgprint(
-				_(
-					"Change order {0} moves the drawing to Rev {1}, but Drawing / Rev is still {2}. Update it in TrulinX."
-				).format(frappe.bold(latest.co_no), latest.to_rev, self.drawing_rev),
-				indicator="orange",
-				alert=True,
-			)
-
 	def validate_status_change(self):
 		if self.status in ("Released", "Shipped") and (self.open_non_conformances or 0) > 0:
 			frappe.throw(_("Cannot release a unit with open Nonconformance Reports."))
@@ -834,24 +716,3 @@ def normalise_wo(value) -> str:
 	"""TrulinX WO and RGA numbers are matched as text: trim, upper-case, drop inner spaces.
 	Adjust here if TrulinX pads with leading zeros (e.g. keep or strip them consistently)."""
 	return cstr(value).strip().upper().replace(" ", "")
-
-
-@frappe.whitelist(methods=["POST"])
-def sign_off_change_order(qc_unit: str, co_no: str) -> str:
-	"""QM-165 4.13.3: the Quality Manager, the Production Manager or the Design team signs off a
-	design change that affects pressure rating or safety. Returns the change order's status."""
-	frappe.has_permission("QC Unit", "read", qc_unit, throw=True)
-	unit = frappe.get_doc("QC Unit", qc_unit)
-	row = next((r for r in unit.get("change_orders") if r.co_no == co_no), None)
-	if not row:
-		frappe.throw(_("Change order {0} is not on {1}.").format(co_no, qc_unit))
-	if not change_control.needs_design_signoff(row):
-		frappe.throw(_("Change order {0} does not need a design sign-off.").format(co_no))
-	if row.status != "Pending":
-		frappe.throw(_("Change order {0} is {1}.").format(co_no, row.status))
-	if not set(frappe.get_roles()) & set(change_control.approver_roles(row)):
-		frappe.throw(_("You cannot sign off change order {0}.").format(co_no), frappe.PermissionError)
-	row.status = CO_APPROVED
-	unit.flags.ignore_permissions = True
-	unit.save()
-	return next(r.status for r in unit.get("change_orders") if r.co_no == co_no)

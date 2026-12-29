@@ -1,0 +1,19 @@
+{
+ "app": "hse",
+ "creation": "2026-12-29 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon_type": "App",
+ "idx": 3,
+ "label": "Change Orders",
+ "link": "/app/change-order",
+ "link_type": "External",
+ "logo_url": "/assets/hse/images/psif_ims_logo.png",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "Change Orders",
+ "owner": "Administrator",
+ "roles": [],
+ "standard": 1
+}

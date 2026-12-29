@@ -7,6 +7,12 @@ frappe.query_reports["Change Order Register"] = {
 		{ fieldname: "to_date", label: __("To Date"), fieldtype: "Date" },
 		{ fieldname: "qc_unit", label: __("QC Unit"), fieldtype: "Link", options: "QC Unit" },
 		{
+			fieldname: "order_type",
+			label: __("Order Type"),
+			fieldtype: "Select",
+			options: "\nInternal\nCustomer",
+		},
+		{
 			fieldname: "change_type",
 			label: __("Change Type"),
 			fieldtype: "Select",
@@ -22,7 +28,8 @@ frappe.query_reports["Change Order Register"] = {
 			fieldname: "status",
 			label: __("Status"),
 			fieldtype: "Select",
-			options: "\nPending\nApproved\nRejected\nCancelled",
+			options:
+				"\nPending\nAwaiting Customer\nApproved\nRejected\nDeclined\nCancelled\nClosed",
 		},
 		{ fieldname: "only_open", label: __("Only Open Change Orders"), fieldtype: "Check" },
 	],

@@ -97,51 +97,48 @@ function hse_manual_status_button(frm) {
 	});
 }
 
-// QM-165 4.13.3: Quality, Production and Design Team sign off a design change that affects
-// pressure rating or safety.
-function hse_change_order_signoff_button(frm) {
-	if (frm.is_new()) return;
-	const user = frappe.session.user;
-	const rows = (frm.doc.change_orders || []).filter(
-		(r) =>
-			r.status === "Pending" &&
-			r.change_type === "Design" &&
-			r.impact_safety &&
-			![r.approval_quality_by, r.approval_operations_by, r.approval_design_by].includes(user)
-	);
-	const roles = [
-		"Quality Manager",
-		"Production Manager",
-		"Manufacturing Manager",
-		"Design Team",
-		"System Manager",
-	];
-	if (!rows.length || !frappe.user.has_role(roles)) return;
-	frm.add_custom_button(__("Sign Off Change Order"), () => {
-		frappe.prompt(
-			{
-				fieldname: "co_no",
-				fieldtype: "Select",
-				label: __("Change Order"),
-				options: rows.map((r) => r.co_no),
-				reqd: 1,
-			},
-			(v) =>
-				frappe
-					.xcall("hse.shop_qc.doctype.qc_unit.qc_unit.sign_off_change_order", {
-						qc_unit: frm.doc.name,
-						co_no: v.co_no,
-					})
-					.then((status) => {
-						frappe.show_alert({
-							message: __("Change order {0}: {1}", [v.co_no, __(status)]),
-							indicator: "green",
-						});
-						frm.reload_doc();
+// Change orders are kept in Change Orders. This starts one with the unit already listed.
+function hse_change_order_button(frm) {
+	if (frm.is_new() || !frappe.model.can_create("Change Order")) return;
+	frm.add_custom_button(
+		__("Change Order"),
+		() =>
+			frappe.prompt(
+				{
+					fieldname: "order_type",
+					fieldtype: "Select",
+					label: __("Order Type"),
+					options: ["Internal", "Customer"],
+					default: "Internal",
+					reqd: 1,
+				},
+				(v) =>
+					frappe.model.with_doctype("Change Order", () => {
+						const co = frappe.model.get_new_doc("Change Order");
+						co.order_type = v.order_type;
+						if (v.order_type === "Customer") {
+							co.source = "Customer";
+							[
+								"customer",
+								"customer_name",
+								"customer_po",
+								"trulinx_sales_order",
+								"project_name",
+								"company",
+							].forEach((f) => (co[f] = frm.doc[f]));
+							co.trulinx_work_orders = frm.doc.trulinx_work_order;
+							co.current_ship_date = frm.doc.promised_date;
+						}
+						const row = frappe.model.add_child(co, "Change Order Unit", "units");
+						row.qc_unit = frm.doc.name;
+						row.trulinx_work_order = frm.doc.trulinx_work_order;
+						row.model = frm.doc.model;
+						frappe.set_route("Form", "Change Order", co.name);
 					}),
-			__("Sign off design change")
-		);
-	});
+				__("New Change Order")
+			),
+		__("Create")
+	);
 }
 
 // QM-165 4.3.8: a unit that must ship before it is Released needs a release concession,
@@ -432,7 +429,7 @@ frappe.ui.form.on("QC Unit", {
 		hse_release_confirmation_buttons(frm);
 		hse_release_concession_buttons(frm);
 		hse_manual_status_button(frm);
-		hse_change_order_signoff_button(frm);
+		hse_change_order_button(frm);
 		if (
 			!frm.is_new() &&
 			frm.doc.status !== "Cancelled" &&
@@ -904,47 +901,3 @@ frappe.ui.form.on(
 	"QC Unit",
 	Object.fromEntries(REPAIR_PRICING_INPUTS.map((f) => [f, hse_calc_repair_costing]))
 );
-
-frappe.ui.form.on("QC Change Order", {
-	pick_stages(frm, cdt, cdn) {
-		const row = locals[cdt][cdn];
-		const listed = (frm.doc.qc_stages || []).map((r) => r.stage);
-		if (listed.length) {
-			hse_pick_co_stages(cdt, cdn, row, listed);
-		} else if (!frm.is_new()) {
-			frappe
-				.xcall("hse.shop_qc.utils.get_applicable_stages", { qc_unit: frm.doc.name })
-				.then((stages) => hse_pick_co_stages(cdt, cdn, row, stages || []));
-		}
-	},
-});
-
-function hse_pick_co_stages(cdt, cdn, row, stages) {
-	if (!stages.length) {
-		frappe.msgprint(__("This unit has no QC stages yet."));
-		return;
-	}
-	const chosen = new Set(
-		(row.affected_stages || "")
-			.split("\n")
-			.map((s) => s.trim())
-			.filter(Boolean)
-	);
-	const d = new frappe.ui.Dialog({
-		title: __("Stages This Change Affects"),
-		fields: [
-			{
-				fieldname: "stages",
-				fieldtype: "MultiCheck",
-				columns: 2,
-				options: stages.map((s) => ({ label: s, value: s, checked: chosen.has(s) })),
-			},
-		],
-		primary_action_label: __("Set"),
-		primary_action(values) {
-			frappe.model.set_value(cdt, cdn, "affected_stages", (values.stages || []).join("\n"));
-			d.hide();
-		},
-	});
-	d.show();
-}
