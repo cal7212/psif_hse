@@ -1,4 +1,9 @@
 frappe.ui.form.on("Asset Maintenance Log", {
+	setup(frm) {
+		frm.set_query("measuring_instrument", () => ({
+			filters: { asset: frm.doc.asset_name, status: ["not in", ["Retired", "Lost"]] },
+		}));
+	},
 	refresh(frm) {
 		if (frm.is_new()) return;
 

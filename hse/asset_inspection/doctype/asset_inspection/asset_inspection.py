@@ -8,6 +8,7 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import cstr, escape_html, flt, getdate, nowdate
 
 from hse.asset_inspection.utils import update_asset_safety_status
+from hse.hse.calibration_log import missing_results
 from hse.hse.instruments import (
 	add_used_instruments,
 	check_listed_instruments,
@@ -323,6 +324,14 @@ class AssetInspection(Document):
 			frappe.msgprint(
 				_(
 					"Maintenance Log {0} marked Completed but not submitted: attach the required certificate and submit it."
+				).format(frappe.get_desk_link("Asset Maintenance Log", log.name)),
+				indicator="orange",
+			)
+		elif missing_results(log):
+			log.save()
+			frappe.msgprint(
+				_(
+					"Maintenance Log {0} marked Completed but not submitted: enter the calibration result and submit it."
 				).format(frappe.get_desk_link("Asset Maintenance Log", log.name)),
 				indicator="orange",
 			)

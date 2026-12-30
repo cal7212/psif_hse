@@ -374,6 +374,13 @@ doc_events = {
 	"Measuring Instrument": {
 		"on_update": "hse.tool_control.doctype.controlled_tool.controlled_tool.instrument_on_update",
 	},
+	# Calibration logs add to the instrument's Calibration History (QM-400 7.1.5)
+	"Asset Maintenance Log": {
+		"validate": "hse.hse.calibration_log.validate",
+		"before_submit": "hse.hse.calibration_log.before_submit",
+		"on_submit": "hse.hse.calibration_log.on_submit",
+		"on_cancel": "hse.hse.calibration_log.on_cancel",
+	},
 	# Training Matrix: Employee Groups mapped to a Training Role assign its training
 	"Employee Group": {
 		"on_update": "hse.training_matrix.events.employee_group_on_update",
