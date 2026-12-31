@@ -712,8 +712,7 @@
    "options": "QC Accumulator"
   },
   {
-   "depends_on": "eval:doc.product_type=='Power Unit'",
-   "description": "Step-by-step test instructions built from the Pump / Motor Groups, Adjustable Devices and Accumulators above (QM-165 4.1.4, A.4). Use Generate Test Procedure under the table; generate again after changing a group, device or setting. Steps you add by hand are kept.",
+   "description": "Step-by-step test instructions for this unit (QM-165 4.1.4, A.4), from the Approved test procedure template that fits it. A power unit's steps are built from the Pump / Motor Groups, Adjustable Devices and Accumulators above. Use Generate Test Procedure under the table; generate again after changing a setting. Steps you add by hand are kept.",
    "fieldname": "section_test_procedure",
    "fieldtype": "Section Break",
    "label": "Test Procedure"
@@ -763,7 +762,7 @@
   {
    "default": "0",
    "depends_on": "test_procedure_outdated",
-   "description": "A pump / motor group, device, accumulator or setting changed after the procedure was generated, or a new test procedure template was approved.",
+   "description": "A setting, group, device or accumulator the procedure uses changed after it was generated, or a new test procedure template was approved.",
    "fieldname": "test_procedure_outdated",
    "fieldtype": "Check",
    "label": "Out of Date: Generate Again",
@@ -772,7 +771,6 @@
   {
    "fieldname": "sb_test_procedure_steps",
    "fieldtype": "Section Break",
-   "depends_on": "eval:doc.product_type=='Power Unit'",
    "hide_border": 1
   },
   {
@@ -2209,7 +2207,7 @@
    "table_fieldname": "units"
   }
  ],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-31 09:30:00.000000",
  "modified_by": "Administrator",
  "module": "Shop QC",
  "name": "QC Unit",

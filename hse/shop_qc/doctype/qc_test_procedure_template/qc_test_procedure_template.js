@@ -1,7 +1,14 @@
 // Copyright (c) 2026, Calvin Johnston and contributors
 // For license information, please see license.txt
 
+const OWN_STEPS = "This Template";
+
 frappe.ui.form.on("QC Test Procedure Template", {
+	product_type(frm) {
+		// Only power units have Pump / Motor Groups to build steps from.
+		if (frm.doc.product_type !== "Power Unit") frm.set_value("steps_from", OWN_STEPS);
+	},
+
 	refresh(frm) {
 		const locked = frm.doc.status === "Approved" && !frm.is_dirty();
 		frm.set_df_property("steps", "read_only", locked ? 1 : 0);
@@ -15,7 +22,7 @@ frappe.ui.form.on("QC Test Procedure Template", {
 				true
 			);
 		}
-		if (!frm.is_new() && frm.perm[0] && frm.perm[0].write && !locked) {
+		if (!frm.is_new() && frm.perm[0] && frm.perm[0].write && !locked && frm.doc.steps_from !== OWN_STEPS) {
 			frm.add_custom_button(__("Add Missing Steps"), () =>
 				frm.call("add_missing_steps").then((r) => {
 					frm.dirty();
@@ -35,5 +42,17 @@ frappe.ui.form.on("QC Test Procedure Template", {
 				})
 			);
 		}
+	},
+});
+
+// A template's own steps: a new row carries on the section above it.
+frappe.ui.form.on("QC Test Procedure Template Step", {
+	steps_add(frm, cdt, cdn) {
+		if (frm.doc.steps_from !== OWN_STEPS) return;
+		const row = locals[cdt][cdn];
+		const above = (frm.doc.steps || []).find((r) => r.idx === row.idx - 1);
+		if (!above) return;
+		frappe.model.set_value(cdt, cdn, "section", above.section);
+		frappe.model.set_value(cdt, cdn, "repeat_for", above.repeat_for);
 	},
 });

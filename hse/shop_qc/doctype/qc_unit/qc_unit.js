@@ -386,7 +386,13 @@ frappe.ui.form.on("QC Unit", {
 		}));
 		frm.set_query("shop", () => ({ filters: { disabled: 0 } }));
 		frm.set_query("test_procedure_template_choice", () => ({
-			filters: { status: "Approved", product_type: frm.doc.product_type },
+			filters: {
+				status: "Approved",
+				product_type: frm.doc.product_type,
+				...(frm.doc.product_type === "Power Unit" && (frm.doc.pump_motor_groups || []).length
+					? {}
+					: { steps_from: "This Template" }),
+			},
 		}));
 	},
 
@@ -498,7 +504,7 @@ frappe.ui.form.on("QC Unit", {
 		}
 	},
 
-	// Test Procedure (QM-165 4.1.4): built from the Pump / Motor Groups, devices and accumulators.
+	// Test Procedure (QM-165 4.1.4): from the Approved template that fits the unit.
 	test_procedure(frm) {
 		const grid =
 			frm.fields_dict.test_procedure_steps && frm.fields_dict.test_procedure_steps.grid;
@@ -531,11 +537,7 @@ frappe.ui.form.on("QC Unit", {
 			);
 		}
 		const editable = !frm.is_new() && !["Shipped", "Cancelled"].includes(frm.doc.status);
-		grid.qc_procedure_button.toggle(
-			editable &&
-				frm.doc.product_type === "Power Unit" &&
-				!!(frm.doc.pump_motor_groups || []).length
-		);
+		grid.qc_procedure_button.toggle(editable);
 		if (frm.doc.test_procedure_outdated && editable) {
 			frm.dashboard.add_comment(
 				__(
