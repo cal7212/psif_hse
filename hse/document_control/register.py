@@ -8,6 +8,8 @@
 - Before a revision becomes current, what the register showed is saved on the revision, so
   cancelling it puts the register back exactly as it was, including details imported from the
   Smartsheet list that no revision recorded.
+- A revision of an SOP written in IMS keeps the SOP's status in step: Issued when it becomes
+  current, Superseded when a later revision does.
 - A revision that a later one has replaced can't be cancelled until the later one is.
 """
 
@@ -23,6 +25,7 @@ from hse.document_control.doctype.controlled_document.controlled_document import
 	REVIEW_LEAD_DAYS,
 	REVIEW_TAG,
 )
+from hse.document_control.doctype.sop.sop import close_todos, set_issued, undo_issued
 from hse.hse.assignments import assign
 
 REGISTER = "Controlled Document"
@@ -44,6 +47,7 @@ CURRENT_FIELDS = (
 
 
 def on_revision_submit(revision) -> None:
+	close_todos(REVISION, revision.name)  # the ToDo to issue an approved SOP
 	register = frappe.get_doc(REGISTER, revision.document_number)
 	if getdate(revision.effective_date) <= getdate(today()):
 		make_current(register, revision)
@@ -76,6 +80,7 @@ def make_current(register, revision) -> None:
 		register.status = ISSUED
 	if register.pending_document_revision == revision.name:
 		clear_pending(register)
+	set_issued(revision.sop, revision.document_number)
 
 
 def before_revision_cancel(revision) -> None:
@@ -103,6 +108,7 @@ def on_revision_cancel(revision) -> None:
 	elif register.current_document_revision == revision.name:
 		snapshot = json.loads(revision.register_snapshot or "{}")
 		register.update({field: snapshot.get(field) for field in CURRENT_FIELDS})
+		undo_issued(revision.sop, snapshot.get("current_document_revision"))
 	else:
 		return
 	save(register)

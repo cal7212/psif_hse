@@ -28,6 +28,38 @@ courses trained on the document with their retraining (TRN-700).
   can't be cancelled until the later one is.
 - A revision number can't be recorded twice for the same document.
 
+## SOPs written in IMS
+
+An **SOP** holds one revision of a procedure or policy in the PSIF SOP/Policy Template layout: purpose,
+Scope, Roles and Responsibilities, Definitions, Instructions, References, Records and appendices. Lines
+are typed as Item (4.1), Step (1.), Sub-step (A.), Bullet, Paragraph or Review Note and numbered on save.
+The **PSIF SOP** print format matches the released SOPs. Unapproved, withdrawn and superseded copies are
+marked on every page.
+
+The **SOP Approval** workflow (QM-005 §4.2; `install.py`):
+
+| Status | Who acts | Actions |
+| --- | --- | --- |
+| Draft | Author | Send for Review |
+| In Review | Reviewer | Review Complete, Return to Author (with a reason) |
+| Pending Approval | Approver | Approve, Return to Author (with a reason) |
+| Approved | Quality Manager | Submit the Document Revision made for it, or Withdraw |
+| Issued, Superseded | | Set by the register |
+
+- The author can Recall an SOP until it is approved. Content is locked outside Draft.
+- Author, reviewer and approver are three different people. The approver needs the **Document Approver**
+  role: Management or an authorized designee. Give it to them after the first migrate.
+- Review notes must be resolved before the review can be completed.
+- Approval drafts the Document Revision, with the approval copied from the SOP. The document controller
+  sets the retraining and submits it. On its effective date the SOP becomes Issued and the one before it
+  Superseded. Cancelling the Document Revision reverses both.
+- Employees see issued SOPs, and any they are writing, reviewing or approving (`permissions.py`).
+- These rules are in the SOP controller, so editing the desk workflow does not get around them. The
+  workflow is created once; a migrate does not overwrite changes made in the desk.
+
+Start one with **Write SOP** on the Controlled Document. It opens the SOP in progress, or copies the
+issued one into the next revision.
+
 ## Periodic review (QM-005 §4.8)
 
 Next Review Date is the later of the effective date and the last review, plus the review

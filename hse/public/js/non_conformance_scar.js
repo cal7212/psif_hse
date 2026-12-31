@@ -93,7 +93,8 @@ frappe.ui.form.on("Nonconformance Report", {
 		if (frm.doc.scar_approved_supplier) {
 			frm.add_custom_button(
 				__("Approved Supplier"),
-				() => frappe.set_route("Form", "Approved Supplier", frm.doc.scar_approved_supplier),
+				() =>
+					frappe.set_route("Form", "Approved Supplier", frm.doc.scar_approved_supplier),
 				__("View")
 			);
 		}
@@ -145,7 +146,8 @@ frappe.ui.form.on("Nonconformance Report", {
 			])
 			.then(({ message: r }) => {
 				if (!r) return;
-				if (!frm.doc.scar_supplier_name) frm.set_value("scar_supplier_name", r.supplier_name);
+				if (!frm.doc.scar_supplier_name)
+					frm.set_value("scar_supplier_name", r.supplier_name);
 				if (["Restricted", "Removed"].includes(r.status)) {
 					frappe.show_alert(
 						{

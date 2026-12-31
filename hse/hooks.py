@@ -95,6 +95,7 @@ jinja = {
 		"hse.hse.sds_label.get_ghs_label_data",
 		"hse.hse.supplies.get_supply_label_data",
 		"hse.mobile.api.get_ims_label_data",
+		"hse.document_control.sop_format.get_sop_print_data",
 	],
 }
 # jinja = {
@@ -444,7 +445,9 @@ scheduler_events = {
 }
 
 # Training Matrix: employees see only their own matrix
+# Document Control: employees see issued SOPs only
 permission_query_conditions = {
+	"SOP": "hse.document_control.permissions.sop_query_conditions",
 	"Employee Training Matrix": "hse.training_matrix.permissions.matrix_query_conditions",
 	"Training Record": "hse.training_matrix.permissions.record_query_conditions",
 	"Competency Evaluation": "hse.training_matrix.permissions.evaluation_query_conditions",
@@ -454,6 +457,7 @@ permission_query_conditions = {
 	"Training Request": "hse.training_matrix.permissions.request_query_conditions",
 }
 has_permission = {
+	"SOP": "hse.document_control.permissions.sop_has_permission",
 	"Employee Training Matrix": "hse.training_matrix.permissions.matrix_has_permission",
 	"Training Record": "hse.training_matrix.permissions.record_has_permission",
 	"Competency Evaluation": "hse.training_matrix.permissions.evaluation_has_permission",
@@ -486,6 +490,7 @@ after_install = [
 	"hse.training_matrix.install.after_install",
 	"hse.hse.supplies.after_install",
 	"hse.tool_control.install.after_install",
+	"hse.document_control.install.after_install",
 	"hse.mobile.install.after_install",  # after the roles exist
 ]
 after_migrate = [
@@ -499,6 +504,7 @@ after_migrate = [
 	"hse.training_matrix.install.after_migrate",
 	"hse.hse.supplies.after_migrate",
 	"hse.tool_control.install.after_migrate",
+	"hse.document_control.install.after_migrate",
 ]
 #
 # If you ALREADY have them, either convert to a list (Frappe v16 accepts lists):

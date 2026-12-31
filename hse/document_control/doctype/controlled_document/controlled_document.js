@@ -10,6 +10,13 @@ frappe.ui.form.on("Controlled Document", {
 				frappe.new_doc("Document Revision", { document_number: doc.name })
 			);
 		}
+		if (
+			doc.status !== "Obsolete" &&
+			doc.origin === "Internal" &&
+			frappe.model.can_create("SOP")
+		) {
+			frm.add_custom_button(__("Write SOP"), () => write_sop(doc.name));
+		}
 		const can_review =
 			doc.status === "Issued" &&
 			(frappe.session.user === doc.process_owner || frm.perm[0].write);
@@ -43,6 +50,29 @@ frappe.ui.form.on("Controlled Document", {
 		}
 	},
 });
+
+// Opens the SOP in progress, or starts the next revision from the issued one, or a new SOP.
+function write_sop(document_number) {
+	frappe.db
+		.get_list("SOP", {
+			filters: { document_number, docstatus: ["<", 2] },
+			fields: ["name", "workflow_state"],
+		})
+		.then((sops) => {
+			const open = sops.find((s) => !["Issued", "Superseded"].includes(s.workflow_state));
+			const issued = sops.find((s) => s.workflow_state === "Issued");
+			if (open) {
+				frappe.set_route("Form", "SOP", open.name);
+			} else if (issued) {
+				frappe.model.open_mapped_doc({
+					method: "hse.document_control.doctype.sop.sop.make_new_revision",
+					source_name: issued.name,
+				});
+			} else {
+				frappe.new_doc("SOP", { document_number });
+			}
+		});
+}
 
 function record_review(frm) {
 	frappe.prompt(

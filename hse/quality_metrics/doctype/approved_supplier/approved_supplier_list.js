@@ -8,6 +8,8 @@ frappe.listview_settings["Approved Supplier"] = {
 			Restricted: "red",
 			Removed: "gray",
 		}[doc.status];
-		return color ? [__(doc.status), color, `status,=,${doc.status}`] : [__("No Status"), "gray"];
+		return color
+			? [__(doc.status), color, `status,=,${doc.status}`]
+			: [__("No Status"), "gray"];
 	},
 };

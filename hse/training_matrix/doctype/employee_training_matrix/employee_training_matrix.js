@@ -191,7 +191,11 @@ function tm_manager_buttons(frm) {
 			__("Confirm Conditional Courses"),
 			async () => {
 				// TRN-700 4.9.3: the employee's Manager decides; the Training Coordinator records it.
-				const { message } = await frappe.db.get_value("Employee", frm.doc.employee, "reports_to");
+				const { message } = await frappe.db.get_value(
+					"Employee",
+					frm.doc.employee,
+					"reports_to"
+				);
 				const manager = (message && message.reports_to) || null;
 				frappe.prompt(
 					[

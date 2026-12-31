@@ -39,12 +39,14 @@ class DocumentRevision(Document):
 		register_snapshot: DF.Code | None
 		reviewed_by: DF.Link | None
 		revision: DF.Data
+		sop: DF.Link | None
 	# end: auto-generated types
 
 	def validate(self):
 		self.document_number = (self.document_number or "").strip()
 		self.revision = (self.revision or "").strip()
 		self.validate_register()
+		self.validate_sop()
 		if not self.previous_revision and self.courses:
 			self.previous_revision = frappe.db.get_value(
 				"Training Requirement", self.courses[0].training_requirement, "document_revision"
@@ -97,6 +99,29 @@ class DocumentRevision(Document):
 			)
 		# the register's revision is the one being replaced (courses' revision if it has none)
 		self.previous_revision = doc.current_revision or None
+
+	def validate_sop(self):
+		"""A revision made from an SOP releases what was approved: same document, revision and approval."""
+		if not self.sop:
+			return
+		sop = frappe.db.get_value(
+			"SOP",
+			self.sop,
+			["docstatus", "document_number", "revision", "reviewer", "approver"],
+			as_dict=True,
+		)
+		if not sop or sop.docstatus != 1:
+			frappe.throw(_("{0} is not approved.").format(frappe.bold(self.sop)))
+		self.document_number, self.revision = sop.document_number, sop.revision
+		self.reviewed_by, self.approved_by = sop.reviewer, sop.approver
+
+	def on_trash(self):
+		if self.sop and self.docstatus == 0 and not self.flags.sop_withdrawn:
+			frappe.throw(
+				_("This releases {0}. Submit it to issue the SOP, or withdraw the SOP.").format(
+					frappe.bold(self.sop)
+				)
+			)
 
 	def before_submit(self):
 		pending = frappe.db.get_value(
