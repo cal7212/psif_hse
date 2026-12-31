@@ -633,19 +633,33 @@ class QCInspection(Document):
 				row.unit_text_value = spec.get("unit_text_value")
 
 	def set_test_procedure_required(self):
-		"""A pump/motor group test on a power unit is performed to the unit's Test Procedure."""
+		"""A pump/motor group test on a power unit is performed to the unit's Test Procedure. So is
+		any other unit's test, once a Test Procedure has been generated for that unit."""
 		self.test_procedure_required = int(
-			bool(
-				self.qc_unit
-				and self.is_pmg_test_stage()
-				and frappe.db.get_value("QC Unit", self.qc_unit, "product_type") == "Power Unit"
-				and frappe.db.exists("QC Pump Motor Group", {"parent": self.qc_unit, "parenttype": "QC Unit"})
-			)
+			bool(self.qc_unit and self.is_test_stage() and self.unit_needs_test_procedure())
 		)
 		# The inspector usually performs the test: Tested By follows Inspected By unless changed.
 		if self.test_procedure_required and self.inspected_by and not self.tested_by:
 			self.tested_by = self.inspected_by
 			self.tested_by_name = self.inspector_name
+
+	def is_test_stage(self) -> bool:
+		if not self.stage:
+			return False
+		stage = frappe.get_cached_doc("QC Stage", self.stage)
+		return bool(stage.pmg_test or stage.proof_test or stage.hose_test)
+
+	def unit_needs_test_procedure(self) -> bool:
+		unit = frappe.db.get_value(
+			"QC Unit", self.qc_unit, ["product_type", "test_procedure_generated_on"], as_dict=True
+		)
+		if not unit:
+			return False
+		if unit.product_type == "Power Unit" and frappe.db.exists(
+			"QC Pump Motor Group", {"parent": self.qc_unit, "parenttype": "QC Unit"}
+		):
+			return self.is_pmg_test_stage()
+		return bool(unit.test_procedure_generated_on)
 
 	def check_test_procedure(self):
 		"""QM-165 4.1.4: the test follows the unit's current Test Procedure, and the record says who
@@ -1905,7 +1919,7 @@ def tester_skills(stage, shop_requires: bool) -> list[str]:
 
 
 def test_procedure_errors(qc_unit: str, unit, tested_by, tested_on) -> list[str]:
-	"""Why a pump/motor group test cannot be completed against the unit's Test Procedure."""
+	"""Why a test cannot be completed against the unit's Test Procedure."""
 	errors = []
 	if not unit or not unit.get("test_procedure_generated_on"):
 		errors.append(
@@ -1917,8 +1931,8 @@ def test_procedure_errors(qc_unit: str, unit, tested_by, tested_on) -> list[str]
 	elif unit.get("test_procedure_outdated"):
 		errors.append(
 			_(
-				"The Test Procedure on QC Unit {0} is out of date: a pump / motor group, device or "
-				"setting changed. Generate it again and test to the new version."
+				"The Test Procedure on QC Unit {0} is out of date: a setting it uses or its template "
+				"changed. Generate it again and test to the new version."
 			).format(qc_unit)
 		)
 	if not tested_by:

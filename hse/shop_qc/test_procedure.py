@@ -1,14 +1,22 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
-"""Unit Test Procedure (QM-165 4.1.4, A.4): step-by-step test instructions for a power unit, built
-from its Pump / Motor Groups, Adjustable Devices and Accumulators.
+"""Unit Test Procedure (QM-165 4.1.4, A.4): step-by-step test instructions for a unit.
+
+A template takes its steps from one of two places (Steps Come From):
+- Pump / Motor Groups: a power unit's steps, built from its Pump / Motor Groups, Adjustable Devices
+  and Accumulators. The generator picks the steps; the template words them.
+- This Template: any product the shops build. The template lists its own steps, and says what each
+  one repeats for (each circuit, accumulator, hose, ...).
 
 Setpoints and acceptance limits come from the same source as the QC Inspection's PMG test rows
 (build_pmg_tests), so the procedure and the test record never disagree. Generated steps are
 replaced each time the procedure is generated; steps added by hand are kept after them."""
 
 import json
+import math
+import re
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 
 import frappe
@@ -27,6 +35,9 @@ SIGN_OFF_FIELDS = ("performed_by", "performed_by_name", "signature", "signed_on"
 TEMPLATE_DOCTYPE = "QC Test Procedure Template"
 APPROVED = "Approved"
 BUILT_IN = "Built-in"
+POWER_UNIT = "Power Unit"
+GROUP_STEPS = "Pump / Motor Groups"
+OWN_STEPS = "This Template"
 REV_A = Path(__file__).resolve().parent / "test_procedure_rev_a.json"
 
 # What the generator supplies to each step's wording. Labels are what the Work Instruction prints
@@ -156,6 +167,61 @@ STEP_KEYS = {
 	"final.lockout": ("Final", "Always", UNIT_VALUES),
 }
 
+# Steps a template lists itself: what a step can repeat for, and the values its wording can use.
+OWN_UNIT_VALUES = {
+	**UNIT_VALUES,
+	"model": "model / part number",
+	"serial_no": "serial number",
+	"relief": "relief setting",
+	"relief_tolerance": "relief tolerance",
+	"max_operating": "max operating pressure",
+	"flow": "design flow",
+	"has_circuits": "flag: the unit has more than one circuit",
+}
+CIRCUIT_VALUES = {
+	"circuit": "circuit",
+	"circuit_no": "circuit number",
+	"later_circuit": "flag: not the first circuit",
+	"relief": "relief setting",
+	"relief_tolerance": "relief tolerance",
+}
+HOSE_VALUES = {
+	"hose": "hose tag",
+	"hose_no": "hose number",
+	"part_number": "hose part number",
+	"working_pressure": "working pressure",
+	"test_pressure": "test pressure",
+	"hold_time": "hold time",
+}
+PROOF_ITEM_VALUES = {
+	"item": "proof test item (description, BOM, SN)",
+	"item_no": "item number",
+	"p1": "proof pressure P1",
+	"p2": "proof pressure P2",
+}
+ONCE = "Once"
+EACH_CIRCUIT = "Each Circuit"
+EACH_PMG = "Each Pump / Motor Group"
+EACH_DEVICE = "Each Adjustable Device"
+EACH_ACCUMULATOR = "Each Accumulator"
+EACH_HOSE = "Each Hose"
+EACH_PROOF_ITEM = "Each Proof Test Item"
+REPEATS = {
+	ONCE: OWN_UNIT_VALUES,
+	EACH_CIRCUIT: {**OWN_UNIT_VALUES, **CIRCUIT_VALUES},
+	EACH_PMG: {**OWN_UNIT_VALUES, **PMG_VALUES},
+	EACH_DEVICE: {**OWN_UNIT_VALUES, **CIRCUIT_VALUES, **DEVICE_VALUES, "device_no": "device number"},
+	EACH_ACCUMULATOR: {
+		**OWN_UNIT_VALUES,
+		**CIRCUIT_VALUES,
+		**ACCUMULATOR_VALUES,
+		"accumulator_no": "accumulator number",
+		"volume": "accumulator volume",
+	},
+	EACH_HOSE: {**OWN_UNIT_VALUES, **HOSE_VALUES},
+	EACH_PROOF_ITEM: {**OWN_UNIT_VALUES, **PROOF_ITEM_VALUES},
+}
+
 
 def psi(value) -> str:
 	return f"{flt(value):,.0f} psi"
@@ -181,12 +247,56 @@ def join(*parts, sep=", ") -> str:
 	return sep.join(cstr(p).strip() for p in parts if p and cstr(p).strip())
 
 
+def pressure(text) -> float | None:
+	"""The number in a pressure value such as "3,300 psi"; None when it is not one."""
+	m = re.fullmatch(r"\s*([\d,]+(?:\.\d+)?)\s*(?:psi)?\s*", cstr(text), re.IGNORECASE)
+	return flt(m.group(1).replace(",", "")) if m else None
+
+
+def _is_label(text) -> bool:
+	return text.startswith("[") and text.endswith("]")
+
+
+def pct(value, percent) -> str:
+	"""{{ pct(proof_pressure, 44) }}: that share of a pressure, to the nearest 50 psi (10 psi below
+	500 psi)."""
+	text = cstr(value).strip()
+	if not text:
+		return ""
+	if _is_label(text):
+		return f"[{num(percent)}% of {text[1:-1]}]"
+	number = pressure(text)
+	if number is None:
+		frappe.throw(
+			_("{0} is not a pressure, so {1}% of it cannot be worked out.").format(text, num(percent))
+		)
+	number = number * flt(percent) / 100
+	step = 10 if number < 500 else 50
+	return psi(math.floor(number / step + 0.5) * step)
+
+
+def limits(value, minus=0, plus=0) -> str:
+	"""{{ limits(relief, 3, 3) }}: a pressure's lowest and highest accepted reading, from percent
+	tolerances. Rounded inward, so the range is never wider than the tolerance."""
+	text = cstr(value).strip()
+	if not text:
+		return ""
+	if _is_label(text):
+		return f"[{text[1:-1]} -{num(minus)}% / +{num(plus)}%]"
+	number = pressure(text)
+	if number is None:
+		frappe.throw(_("{0} is not a pressure, so its limits cannot be worked out.").format(text))
+	low = math.ceil(round(number * (1 - flt(minus) / 100), 6))
+	high = math.floor(round(number * (1 + flt(plus) / 100), 6))
+	return f"{low:,} to {high:,} psi"
+
+
 @lru_cache(maxsize=1)
 def jinja_env():
 	from jinja2.sandbox import SandboxedEnvironment
 
 	env = SandboxedEnvironment(autoescape=False, keep_trailing_newline=False)
-	env.globals["join"] = join
+	env.globals.update(join=join, pct=pct, limits=limits)
 	return env
 
 
@@ -213,13 +323,23 @@ class Steps(list):
 
 def built_in_template() -> dict:
 	rev = json.loads(REV_A.read_text())
-	return {"name": BUILT_IN, "revision": rev["revision"], "steps": rev["steps"]}
+	return {"name": BUILT_IN, "revision": rev["revision"], "steps_from": GROUP_STEPS, "steps": rev["steps"]}
 
 
-def select_template(unit) -> dict:
+def lists_own_steps(template) -> bool:
+	return bool(template) and template.get("steps_from") == OWN_STEPS
+
+
+def has_group_steps(unit) -> bool:
+	"""Whether the generator can build this unit's steps from its Pump / Motor Groups."""
+	return unit.product_type == POWER_UNIT and bool(unit.get("pump_motor_groups"))
+
+
+def select_template(unit) -> dict | None:
 	"""The template chosen on the unit (Use Template) when it is still Approved for the unit's
 	product; otherwise the Approved template that fits the unit most closely (shop, then the
-	longest model prefix); the built-in wording (Rev A) when none is approved."""
+	longest model prefix). With none approved, a power unit with Pump / Motor Groups gets the
+	built-in wording (Rev A) and any other unit gets None."""
 	chosen = chosen_template(unit)
 	if chosen:
 		return template_dict(chosen)
@@ -227,26 +347,36 @@ def select_template(unit) -> dict:
 	for t in frappe.get_all(
 		TEMPLATE_DOCTYPE,
 		filters={"status": APPROVED, "product_type": unit.product_type},
-		fields=["name", "shop", "model_prefix"],
+		fields=["name", "shop", "model_prefix", "steps_from"],
 	):
+		if not lists_own_steps(t) and not has_group_steps(unit):
+			continue
 		if t.shop and t.shop != unit.get("shop"):
 			continue
 		prefix = cstr(t.model_prefix).strip().upper()
 		if prefix and not cstr(unit.get("model")).strip().upper().startswith(prefix):
 			continue
-		rank = (1 if t.shop else 0, len(prefix))
+		rank = (1 if t.shop else 0, len(prefix), 0 if lists_own_steps(t) else 1)
 		if best_rank is None or rank > best_rank:
 			best, best_rank = t.name, rank
-	return template_dict(best) if best else built_in_template()
+	if best:
+		return template_dict(best)
+	return built_in_template() if has_group_steps(unit) else None
 
 
 def chosen_template(unit) -> str | None:
-	"""The unit's Use Template, if it is Approved for the unit's product type."""
+	"""The unit's Use Template, if it is Approved for the unit's product type and its steps can be
+	built for the unit."""
 	name = unit.get("test_procedure_template_choice")
 	if not name:
 		return None
-	t = frappe.db.get_value(TEMPLATE_DOCTYPE, name, ["status", "product_type"], as_dict=True)
-	if t and t.status == APPROVED and t.product_type == unit.product_type:
+	t = frappe.db.get_value(TEMPLATE_DOCTYPE, name, ["status", "product_type", "steps_from"], as_dict=True)
+	if (
+		t
+		and t.status == APPROVED
+		and t.product_type == unit.product_type
+		and (lists_own_steps(t) or has_group_steps(unit))
+	):
 		return name
 	return None
 
@@ -255,7 +385,8 @@ def template_choice_error(unit) -> str | None:
 	name = unit.get("test_procedure_template_choice")
 	if name and not chosen_template(unit):
 		return _(
-			"Use Template {0} is not Approved for {1} units. Pick an Approved template or clear Use Template."
+			"Use Template {0} is not Approved for {1} units, or needs Pump / Motor Groups this unit does "
+			"not list. Pick another Approved template or clear Use Template."
 		).format(name, unit.product_type)
 	return None
 
@@ -265,7 +396,11 @@ def template_dict(name) -> dict:
 	return {
 		"name": doc.name,
 		"revision": doc.revision,
-		"steps": [{f: r.get(f) for f in ("step_key", "insert_after", *TEXT_FIELDS)} for r in doc.steps],
+		"steps_from": doc.get("steps_from") or GROUP_STEPS,
+		"steps": [
+			{f: r.get(f) for f in ("step_key", "insert_after", "section", "repeat_for", *TEXT_FIELDS)}
+			for r in doc.steps
+		],
 	}
 
 
@@ -298,10 +433,188 @@ def apply_template(planned: Steps, template: dict) -> list[dict]:
 
 
 def build_steps(unit, template: dict | None = None) -> list[dict]:
-	"""The generated steps for a power unit; [] for any other product or a unit with no groups."""
-	if unit.product_type != "Power Unit" or not unit.get("pump_motor_groups"):
+	"""The generated steps for a unit; [] when no template fits it."""
+	template = template or select_template(unit)
+	if not template:
 		return []
-	return apply_template(plan_steps(unit), template or select_template(unit))
+	if lists_own_steps(template):
+		return own_steps(unit, template)
+	return apply_template(plan_steps(unit), template) if has_group_steps(unit) else []
+
+
+# ---- steps a template lists itself ----
+
+
+def step_blocks(rows) -> list[tuple[str, str, list]]:
+	"""(section, repeat for, rows) for each run of steps that share both. A run repeats as a whole:
+	circuit 1 goes through every step of the run, then circuit 2."""
+	key = lambda r: (cstr(r.get("section")).strip(), r.get("repeat_for") or ONCE)  # noqa: E731
+	return [(section, repeat, list(run)) for (section, repeat), run in groupby(rows or [], key=key)]
+
+
+def own_steps(unit, template: dict) -> list[dict]:
+	out = []
+	for section, repeat, rows in step_blocks(template["steps"]):
+		for label, values in repeat_items(unit, repeat):
+			for r in rows:
+				out.append(
+					{
+						"generated": 1,
+						"circuit": join(section, label, sep=": ")[:140],
+						**{f: render(r.get(f), values) or None for f in TEXT_FIELDS},
+					}
+				)
+	return [r for r in out if r["step"]]
+
+
+def circuits_of(unit) -> list[str]:
+	"""The unit's circuits, in the order its groups, devices and accumulators name them."""
+	rows = [
+		*(unit.get("pump_motor_groups") or []),
+		*(unit.get("circuit_devices") or []),
+		*(unit.get("accumulators") or []),
+	]
+	return list(dict.fromkeys(cstr(r.pmg_tag).strip() for r in rows if cstr(r.pmg_tag).strip()))
+
+
+def repeat_items(unit, repeat: str) -> list[tuple[str, dict]]:
+	"""(label, values) for each thing a step repeats for; one unlabelled item for a Once step."""
+	uv = own_unit_values(unit)
+	circuits = circuits_of(unit)
+
+	def circuit_values(tag) -> dict:
+		from hse.shop_qc.doctype.qc_inspection.qc_inspection import circuit_relief
+
+		tag = cstr(tag).strip()
+		relief = circuit_relief(unit, tag)
+		no = circuits.index(tag) + 1 if tag in circuits else 0
+		return {
+			**uv,
+			"circuit": tag,
+			"circuit_no": cstr(no or ""),
+			"later_circuit": no > 1,
+			"relief": psi_or_blank(relief),
+			"relief_tolerance": num_or_blank(setting_tolerance(unit, relief)),
+		}
+
+	if repeat == EACH_CIRCUIT:
+		return [(_("Circuit {0}").format(tag), circuit_values(tag)) for tag in circuits]
+	if repeat == EACH_PMG:
+		from hse.shop_qc.doctype.qc_inspection.qc_inspection import build_pmg_tests
+
+		if unit.product_type != POWER_UNIT:
+			return []
+		lims = {r["pmg_tag"]: frappe._dict(r) for r in build_pmg_tests(unit)}
+		return [
+			(g.pmg_tag, {**uv, **pmg_values(unit, g, lims.get(g.pmg_tag) or frappe._dict())})
+			for g in unit.get("pump_motor_groups") or []
+		]
+	if repeat == EACH_DEVICE:
+		return [
+			(
+				f"{i}, {component_ref(d.description or _('device'), d.bom_item)}",
+				{
+					**circuit_values(d.pmg_tag),
+					**device_values(d, cstr(d.pmg_tag)),
+					"device_no": cstr(i),
+				},
+			)
+			for i, d in enumerate(unit.get("circuit_devices") or [], 1)
+		]
+	if repeat == EACH_ACCUMULATOR:
+		out = []
+		for i, a in enumerate(unit.get("accumulators") or [], 1):
+			cv = circuit_values(a.pmg_tag)
+			values = {
+				**cv,
+				**accumulator_values(a, flt(unit.setting_tolerance_psi), pressure(cv["relief"])),
+				"supplied_by": cstr(a.pmg_tag),
+				"system_pressure": uv["max_operating"],
+				"accumulator_no": cstr(i),
+				"volume": f"{num(a.volume_gal)} gal" if flt(a.get("volume_gal")) else "",
+			}
+			out.append((f"{i}, {accumulator_ref(a)}", values))
+		return out
+	if repeat == EACH_HOSE:
+		return [
+			(
+				cstr(h.hose_tag) or cstr(i),
+				{
+					**uv,
+					"hose": cstr(h.hose_tag),
+					"hose_no": cstr(i),
+					"part_number": cstr(h.part_number),
+					"working_pressure": psi_or_blank(h.working_pressure_psi),
+					"test_pressure": psi_or_blank(h.test_pressure_psi),
+					"hold_time": f"{num(h.hold_time_min)} min" if flt(h.hold_time_min) else "",
+				},
+			)
+			for i, h in enumerate(unit.get("hoses") or [], 1)
+		]
+	if repeat == EACH_PROOF_ITEM:
+		return [
+			(
+				f"{i}, {component_ref(p.description or _('item'), p.bom_item, p.serial_no)}",
+				{
+					**uv,
+					"item": component_ref(p.description or _("item"), p.bom_item, p.serial_no),
+					"item_no": cstr(i),
+					"p1": psi_or_blank(p.p1_psi),
+					"p2": psi_or_blank(p.p2_psi),
+				},
+			)
+			for i, p in enumerate(unit.get("proof_test_items") or [], 1)
+		]
+	return [("", uv)]
+
+
+def setting_tolerance(unit, setting) -> float:
+	"""The unit's setting tolerance, else 3% of the setting (QM-165 A.4)."""
+	from hse.shop_qc.doctype.qc_inspection.qc_inspection import PMG_SETTING_TOLERANCE_PCT
+
+	return flt(unit.setting_tolerance_psi) or round(flt(setting) * PMG_SETTING_TOLERANCE_PCT / 100)
+
+
+def own_unit_values(unit) -> dict:
+	return {
+		**unit_values(unit),
+		"model": cstr(unit.get("model")),
+		"serial_no": cstr(unit.get("serial_no")),
+		"relief": psi_or_blank(unit.get("relief_setting_psi")),
+		"relief_tolerance": num_or_blank(setting_tolerance(unit, unit.get("relief_setting_psi"))),
+		"max_operating": psi_or_blank(unit.get("max_operating_psi")),
+		"flow": f"{num(unit.get('flow_gpm'))} GPM" if flt(unit.get("flow_gpm")) else "",
+		"has_circuits": len(circuits_of(unit)) > 1,
+	}
+
+
+def _tested_names(text) -> set[str]:
+	"""Values a wording checks with {% if %}, so a blank one is expected."""
+	return {
+		n for cond in re.findall(r"{%-?\s*(?:el)?if\b(.*?)%}", cstr(text)) for n in re.findall(r"\w+", cond)
+	}
+
+
+def blank_values(unit, template: dict) -> list[str]:
+	"""Values the template's own steps print that the unit leaves blank. A test step with a missing
+	pressure must never reach the tester."""
+	out = []
+	for _section, repeat, rows in step_blocks(template["steps"]):
+		labels = REPEATS.get(repeat) or {}
+		for label, values in repeat_items(unit, repeat):
+			for r in rows:
+				for f in TEXT_FIELDS:
+					for name in sorted(placeholders_in(r.get(f)) - _tested_names(r.get(f))):
+						if labels.get(name, "").startswith("flag:") or cstr(values.get(name)).strip():
+							continue
+						out.append(join(label, labels.get(name, name), sep=": "))
+	return list(dict.fromkeys(out))
+
+
+def empty_repeats(unit, template: dict) -> list[str]:
+	"""What the template has steps for but the unit lists none of."""
+	repeats = dict.fromkeys(repeat for _section, repeat, _rows in step_blocks(template["steps"]))
+	return [r for r in repeats if not repeat_items(unit, r)]
 
 
 def plan_steps(unit) -> Steps:
@@ -346,7 +659,7 @@ def plan_steps(unit) -> Steps:
 
 
 def unit_values(unit) -> dict:
-	groups = unit.pump_motor_groups
+	groups = unit.get("pump_motor_groups") or []
 	return {
 		"drawing_rev": cstr(unit.drawing_rev),
 		"fluid": cstr(unit.fluid),
@@ -512,37 +825,41 @@ def nameplate_text(g) -> str:
 	return f"{motor}; {pump}"
 
 
+def device_values(d, supplied_by) -> dict:
+	return {
+		"supplied_by": supplied_by,
+		"device": component_ref(d.description or _("device"), d.bom_item),
+		"design_setting": cstr(d.design_setting),
+		"comment": cstr(d.comment).strip(),
+	}
+
+
 def device_step(steps: Steps, circuit, d, supplied_by):
-	steps.add(
-		"device.set",
-		circuit,
-		{
-			"supplied_by": supplied_by,
-			"device": component_ref(d.description or _("device"), d.bom_item),
-			"design_setting": cstr(d.design_setting),
-			"comment": cstr(d.comment).strip(),
-		},
-	)
+	steps.add("device.set", circuit, device_values(d, supplied_by))
 
 
 def accumulator_ref(a) -> str:
 	return component_ref(a.description or _("accumulator"), a.bom_item, a.serial_no)
 
 
-def accumulator_pre_steps(steps: Steps, circuit, a, tol, relief):
-	"""Before the circuit is charged: the accumulator's rating against the relief that protects it,
-	then its gas pre-charge."""
+def accumulator_values(a, tol, relief) -> dict:
 	from hse.shop_qc.doctype.qc_inspection.qc_inspection import PMG_SETTING_TOLERANCE_PCT
 
 	# Same tolerance as the Accumulators test row (QM-165 A.4).
 	tol = tol or round(flt(a.precharge_psi) * PMG_SETTING_TOLERANCE_PCT / 100)
-	values = {
+	return {
 		"accumulator": accumulator_ref(a),
 		"rated": psi_or_blank(a.get("rated_psi")),
 		"protecting_relief": psi_or_blank(relief),
 		"precharge": psi_or_blank(a.precharge_psi),
 		"precharge_tolerance": num_or_blank(tol),
 	}
+
+
+def accumulator_pre_steps(steps: Steps, circuit, a, tol, relief):
+	"""Before the circuit is charged: the accumulator's rating against the relief that protects it,
+	then its gas pre-charge."""
+	values = accumulator_values(a, tol, relief)
 	steps.add("acc.rating", circuit, values)
 	steps.add("acc.precharge", circuit, values)
 
@@ -585,6 +902,8 @@ def specimen(values: dict) -> dict:
 def get_work_instruction(doc) -> list[dict]:
 	"""The template's steps by section, worded with [labels] in place of the unit's values
 	(Jinja method for the Test Procedure Work Instruction print format)."""
+	if lists_own_steps(doc):
+		return own_work_instruction(doc)
 	added = {}
 	for r in doc.steps:
 		if not r.step_key and r.insert_after:
@@ -604,6 +923,16 @@ def get_work_instruction(doc) -> list[dict]:
 	return [{"section": s, "steps": rows} for s, rows in sections.items() if rows]
 
 
+def own_work_instruction(doc) -> list[dict]:
+	out = []
+	for section, repeat, rows in step_blocks(doc.steps):
+		if not out or out[-1]["section"] != section:
+			out.append({"section": section, "steps": []})
+		sp = specimen(REPEATS[repeat])
+		out[-1]["steps"] += [{"when": repeat, **{f: render(r.get(f), sp) for f in TEXT_FIELDS}} for r in rows]
+	return out
+
+
 def step_key(row) -> tuple:
 	return tuple(cstr(row.get(f)).strip() for f in STEP_FIELDS)
 
@@ -614,7 +943,10 @@ def is_outdated(unit) -> bool:
 	current = [step_key(r) for r in unit.get("test_procedure_steps") or [] if r.generated]
 	if not current:
 		return False
-	return current != [step_key(r) for r in build_steps(unit)]
+	try:
+		return current != [step_key(r) for r in build_steps(unit)]
+	except frappe.ValidationError:  # a setting the wording works from can no longer be read
+		return True
 
 
 def set_test_procedure(unit):
@@ -627,6 +959,8 @@ def set_test_procedure(unit):
 		if r.generated and (r.get("performed_by") or r.get("signature"))
 	}
 	template = select_template(unit)
+	if not template:
+		frappe.throw(no_template_message(unit), title=_("No Test Procedure Template"))
 	unit.set("test_procedure_steps", [])
 	for row in build_steps(unit, template):
 		row.update(signed.get(step_key(row)) or {})
@@ -679,16 +1013,43 @@ def employee_name(employee) -> str | None:
 	return frappe.db.get_value("Employee", employee, "employee_name") if employee else None
 
 
+def no_template_message(unit) -> str:
+	message = _(
+		"No Approved test procedure template fits this {0} (shop {1}, model {2}). Approve a QC Test "
+		"Procedure Template for it, with Steps Come From set to This Template."
+	).format(unit.product_type, unit.get("shop") or "-", unit.get("model") or "-")
+	if unit.product_type == POWER_UNIT:
+		message += " " + _("If it has pumps, list its Pump / Motor Groups instead.")
+	return message
+
+
 @frappe.whitelist(methods=["POST"])
 def generate_test_procedure(qc_unit: str) -> None:
 	unit = frappe.get_doc("QC Unit", qc_unit)
 	unit.check_permission("write")
-	if unit.product_type != "Power Unit":
-		frappe.throw(_("The Test Procedure is built for power units only."))
-	if not unit.pump_motor_groups:
-		frappe.throw(_("List the Pump / Motor Groups before generating the Test Procedure."))
 	error = template_choice_error(unit)
 	if error:
 		frappe.throw(error)
+	template = select_template(unit)
+	if not template:
+		frappe.throw(no_template_message(unit), title=_("No Test Procedure Template"))
+	if lists_own_steps(template):
+		if blank := blank_values(unit, template):
+			frappe.throw(
+				_("Template {0} needs these values, which are blank on this unit:").format(
+					frappe.bold(template["name"])
+				)
+				+ "<br>"
+				+ "<br>".join(frappe.utils.escape_html(b) for b in blank),
+				title=_("Unit Values Missing"),
+			)
+		if empty := empty_repeats(unit, template):
+			frappe.msgprint(
+				_("Template {0} has steps for {1}, but this unit lists none, so they were left out.").format(
+					frappe.bold(template["name"]), ", ".join(_(e) for e in empty)
+				),
+				title=_("Steps Left Out"),
+				indicator="orange",
+			)
 	set_test_procedure(unit)
 	unit.save()
