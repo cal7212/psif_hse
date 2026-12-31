@@ -389,7 +389,8 @@ frappe.ui.form.on("QC Unit", {
 			filters: {
 				status: "Approved",
 				product_type: frm.doc.product_type,
-				...(frm.doc.product_type === "Power Unit" && (frm.doc.pump_motor_groups || []).length
+				...(frm.doc.product_type === "Power Unit" &&
+				(frm.doc.pump_motor_groups || []).length
 					? {}
 					: { steps_from: "This Template" }),
 			},

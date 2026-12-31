@@ -25,7 +25,13 @@ frappe.ui.form.on("Approved Supplier", {
 
 	vendor_otd_pct(frm) {
 		const pct = flt(frm.doc.vendor_otd_pct);
-		const score = [[80, 5], [70, 4], [60, 3], [50, 2], [40, 1]].find(([mark]) => pct > mark);
+		const score = [
+			[80, 5],
+			[70, 4],
+			[60, 3],
+			[50, 2],
+			[40, 1],
+		].find(([mark]) => pct > mark);
 		frm.set_value("otd_score", score ? score[1] : 0);
 		set_total(frm);
 	},
@@ -43,7 +49,10 @@ function set_total(frm) {
 
 function new_supplier_action(frm, type) {
 	frappe.new_doc("Nonconformance Report", {
-		subject: __("{0}: {1}", [type.includes("SPAR") ? __("SPAR") : __("SCAR"), frm.doc.supplier_name]),
+		subject: __("{0}: {1}", [
+			type.includes("SPAR") ? __("SPAR") : __("SCAR"),
+			frm.doc.supplier_name,
+		]),
 		source: "Supplier",
 		crit_supplier: type.includes("SCAR") ? 1 : 0,
 		scar_required: 1,
@@ -63,7 +72,9 @@ function render_supplier_actions(frm) {
 			const rows = (message && message.actions) || [];
 			if (!rows.length) {
 				$w.html(
-					`<p class="text-muted">${__("No SCARs or SPARs have been raised against this supplier.")}</p>`
+					`<p class="text-muted">${__(
+						"No SCARs or SPARs have been raised against this supplier."
+					)}</p>`
 				);
 				return;
 			}
@@ -79,15 +90,23 @@ function render_supplier_actions(frm) {
 			const body = rows
 				.map((r) => {
 					const late =
-						["Issued", "Rejected"].includes(r.status) && r.response_due && r.response_due < today;
+						["Issued", "Rejected"].includes(r.status) &&
+						r.response_due &&
+						r.response_due < today;
 					return `<tr>
 						<td>${esc(r.type)}</td>
-						<td><a href="/app/nonconformance-report/${encodeURIComponent(r.name)}">${esc(r.number || r.name)}</a></td>
+						<td><a href="/app/nonconformance-report/${encodeURIComponent(r.name)}">${esc(
+						r.number || r.name
+					)}</a></td>
 						<td>${esc(r.record || "")}</td>
 						<td>${esc(r.subject || "")}</td>
-						<td><span class="indicator-pill ${color[r.status] || "gray"}">${esc(__(r.status || ""))}</span></td>
+						<td><span class="indicator-pill ${color[r.status] || "gray"}">${esc(
+						__(r.status || "")
+					)}</span></td>
 						<td>${r.issued ? frappe.datetime.str_to_user(r.issued) : ""}</td>
-						<td class="${late ? "text-danger" : ""}">${r.response_due ? frappe.datetime.str_to_user(r.response_due) : ""}</td>
+						<td class="${late ? "text-danger" : ""}">${
+						r.response_due ? frappe.datetime.str_to_user(r.response_due) : ""
+					}</td>
 					</tr>`;
 				})
 				.join("");

@@ -22,7 +22,13 @@ frappe.ui.form.on("QC Test Procedure Template", {
 				true
 			);
 		}
-		if (!frm.is_new() && frm.perm[0] && frm.perm[0].write && !locked && frm.doc.steps_from !== OWN_STEPS) {
+		if (
+			!frm.is_new() &&
+			frm.perm[0] &&
+			frm.perm[0].write &&
+			!locked &&
+			frm.doc.steps_from !== OWN_STEPS
+		) {
 			frm.add_custom_button(__("Add Missing Steps"), () =>
 				frm.call("add_missing_steps").then((r) => {
 					frm.dirty();
