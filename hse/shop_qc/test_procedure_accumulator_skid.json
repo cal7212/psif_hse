@@ -1,0 +1,251 @@
+{
+ "template_name": "Accumulator Skid Test",
+ "revision": "00",
+ "product_type": "Power Unit",
+ "steps_from": "This Template",
+ "model_prefix": "AHH-56226",
+ "controlled_document": "WI-QM-165-002",
+ "purpose": "Step-by-step test of an accumulator skid of any design pressure, with any number of circuits: pre-charge, proof test, reliefs and accumulators, one circuit at a time (WI-QM-165-002). Pressures come from the QC Unit.",
+ "steps": [
+  {
+   "section": "Setup",
+   "repeat_for": "Once",
+   "step": "Review the skid testing JHA, sign its Workers table and wear the PPE it lists. Barricade the test area.",
+   "setpoint": "",
+   "acceptance": "No one inside the barricade except testers",
+   "record_on": ""
+  },
+  {
+   "section": "Setup",
+   "repeat_for": "Once",
+   "step": "Compare the released schematic with the pressures on this procedure. If any value differs, stop and report to the Production Manager.",
+   "setpoint": "{{ drawing_rev }}; relief {{ relief }}; max operating {{ max_operating }}; proof {{ proof_pressure }}",
+   "acceptance": "Schematic at the current revision; every value matches",
+   "record_on": ""
+  },
+  {
+   "section": "Setup",
+   "repeat_for": "Each Accumulator",
+   "step": "Read the nameplate of the {{ accumulator }}. If it is rated below the relief setting, stop and report.",
+   "setpoint": "Rated {{ rated }}; relief {{ protecting_relief }}",
+   "acceptance": "Rating at or above the relief setting",
+   "record_on": "Accumulators: Rating Verified"
+  },
+  {
+   "section": "Setup",
+   "repeat_for": "Once",
+   "step": "Set the proof boundary: manifold only, unless the order says otherwise. Isolate, or remove and plug, every hose, gauge and component rated below the proof pressure.",
+   "setpoint": "{{ proof_pressure }}",
+   "acceptance": "Nothing rated lower sees proof pressure",
+   "record_on": ""
+  },
+  {
+   "section": "Setup",
+   "repeat_for": "Once",
+   "step": "Connect the test supply, the return to tank and the calibrated gauges. Set the supply pressure limit just above the setpoint of the section being run, and reset it for each section.",
+   "setpoint": "{{ join(fluid, cleanliness and 'ISO ' ~ cleanliness) }}",
+   "acceptance": "Instruments in calibration; solenoid 6.A de-energized on every circuit",
+   "record_on": "Test Equipment"
+  },
+  {
+   "section": "Pre-charge",
+   "repeat_for": "Each Accumulator",
+   "step": "With the hydraulic side vented and at 0 psi, slowly charge the {{ accumulator }} with dry nitrogen. Let the temperature settle and read the gauge.",
+   "setpoint": "{{ precharge }} ± {{ precharge_tolerance }} psi",
+   "acceptance": "Within ± {{ precharge_tolerance }} psi",
+   "record_on": "Accumulators: Actual Pre-Charge"
+  },
+  {
+   "section": "Pre-charge",
+   "repeat_for": "Once",
+   "step": "Spray all gas connections with soapy water.",
+   "setpoint": "",
+   "acceptance": "No bubbles",
+   "record_on": ""
+  },
+  {
+   "section": "Pre-charge",
+   "repeat_for": "Once",
+   "step": "Hold the pre-charge at least 24 hours, or longer if the order requires it, then read every gauge again.",
+   "setpoint": "24 hours minimum",
+   "acceptance": "Every pre-charge still within its tolerance at a similar temperature; no leaks",
+   "record_on": ""
+  },
+  {
+   "section": "Proof test",
+   "repeat_for": "Once",
+   "step": "Close all captive ball valves on every circuit and record each accumulator gauge. Adjust every relief valve to its maximum setting.",
+   "setpoint": "Maximum",
+   "acceptance": "All closed; maximum relief setting is above {{ proof_pressure }}",
+   "record_on": ""
+  },
+  {
+   "section": "Proof test",
+   "repeat_for": "Each Circuit",
+   "step": "Energize solenoid 6.A on circuit {{ circuit }} only.",
+   "setpoint": "24 VDC",
+   "acceptance": "De-energized on all other circuits",
+   "record_on": ""
+  },
+  {
+   "section": "Proof test",
+   "repeat_for": "Each Circuit",
+   "step": "Supply the pressure port. Verify no hydraulic leaks. If one is found, vent to 0 psi before repair.",
+   "setpoint": "{{ pct(proof_pressure, 44) }}",
+   "acceptance": "No leaks",
+   "record_on": ""
+  },
+  {
+   "section": "Proof test",
+   "repeat_for": "Each Circuit",
+   "step": "Move everyone outside the barricade. Raise inlet pressure slowly.",
+   "setpoint": "{{ proof_pressure }}",
+   "acceptance": "{{ limits(proof_pressure, 0, 3) }}; relief does not open",
+   "record_on": ""
+  },
+  {
+   "section": "Proof test",
+   "repeat_for": "Each Circuit",
+   "step": "Hold for 20 minutes. Watch the accumulator gauges: if one rises, a captive ball valve is leaking by. Stop and vent.",
+   "setpoint": "20 minutes",
+   "acceptance": "Not below {{ proof_pressure }}; no leaks; accumulator gauges unchanged",
+   "record_on": ""
+  },
+  {
+   "section": "Proof test",
+   "repeat_for": "Each Circuit",
+   "step": "Lower inlet pressure, then de-energize solenoid 6.A.",
+   "setpoint": "{{ pct(proof_pressure, 22) }}",
+   "acceptance": "Circuit vents to tank",
+   "record_on": ""
+  },
+  {
+   "section": "Hydraulic reliefs",
+   "repeat_for": "Once",
+   "step": "Confirm all captive ball valves are still closed.",
+   "setpoint": "",
+   "acceptance": "All closed",
+   "record_on": ""
+  },
+  {
+   "section": "Hydraulic reliefs",
+   "repeat_for": "Each Circuit",
+   "step": "Energize solenoid 6.A on circuit {{ circuit }} only. Verify no hydraulic leaks, then raise inlet pressure.",
+   "setpoint": "{{ pct(relief, 109) }}",
+   "acceptance": "No leaks; de-energized on all other circuits",
+   "record_on": ""
+  },
+  {
+   "section": "Hydraulic reliefs",
+   "repeat_for": "Each Circuit",
+   "step": "Lower the relief valve on circuit {{ circuit }}, standing to the side, until it relieves below its final setting. Then slowly raise it.",
+   "setpoint": "{{ pct(relief, 94) }}, then {{ relief }}",
+   "acceptance": "TPP follows the setting",
+   "record_on": ""
+  },
+  {
+   "section": "Hydraulic reliefs",
+   "repeat_for": "Each Circuit",
+   "step": "Verify the relief valve on circuit {{ circuit }} is relieving while observing TPP.",
+   "setpoint": "{{ relief }} ± {{ relief_tolerance }} psi",
+   "acceptance": "Within ± {{ relief_tolerance }} psi",
+   "record_on": "Device Settings: As-Set"
+  },
+  {
+   "section": "Hydraulic reliefs",
+   "repeat_for": "Each Circuit",
+   "step": "Lock down and mark the relief valve. Verify the pressure holds.",
+   "setpoint": "{{ relief }}",
+   "acceptance": "Holds within ± {{ relief_tolerance }} psi",
+   "record_on": ""
+  },
+  {
+   "section": "Hydraulic reliefs",
+   "repeat_for": "Each Circuit",
+   "step": "Lower inlet pressure, then de-energize solenoid 6.A.",
+   "setpoint": "{{ pct(proof_pressure, 22) }}",
+   "acceptance": "Circuit vents to tank",
+   "record_on": ""
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Once",
+   "step": "Close all accumulator snubber needle valves. Verify the manual dump in-line ball valves are closed.",
+   "setpoint": "",
+   "acceptance": "All closed",
+   "record_on": ""
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Each Accumulator",
+   "step": "Crack open only the snubber on accumulator {{ accumulator_no }}. Open its captive ball valve and close all others.",
+   "setpoint": "{{ precharge }}",
+   "acceptance": "Gauge reads the pre-charge; only one captive valve open",
+   "record_on": ""
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Each Accumulator",
+   "step": "Set the inlet pressure, then energize solenoid 6.A on circuit {{ circuit }} only. Watch the gauge until the oil and gas equalize and the accumulator is filled.",
+   "setpoint": "{{ max_operating }}",
+   "acceptance": "{{ limits(max_operating, 3, 0) }}",
+   "record_on": ""
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Each Accumulator",
+   "step": "Check for hydraulic and nitrogen leaks.",
+   "setpoint": "",
+   "acceptance": "No leaks",
+   "record_on": "Accumulators: Charged, No Leaks"
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Each Accumulator",
+   "step": "Close the captive ball valve, then slowly open it again. Verify the oil and gas equalize again and the accumulator is filled.",
+   "setpoint": "{{ max_operating }}",
+   "acceptance": "{{ limits(max_operating, 3, 0) }}",
+   "record_on": ""
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Each Accumulator",
+   "step": "De-energize solenoid 6.A. Watch the nitrogen gauge fall to the pre-charge.",
+   "setpoint": "{{ precharge }} ± {{ precharge_tolerance }} psi",
+   "acceptance": "Within ± {{ precharge_tolerance }} psi",
+   "record_on": "Accumulators: Dump Valve Discharges"
+  },
+  {
+   "section": "Accumulator test",
+   "repeat_for": "Each Accumulator",
+   "step": "Read the hydraulic gauge at TPP. The nitrogen gauge alone does not prove the oil has discharged.",
+   "setpoint": "0 psi",
+   "acceptance": "0 psi on the hydraulic gauge",
+   "record_on": ""
+  },
+  {
+   "section": "Shutdown",
+   "repeat_for": "Once",
+   "step": "Confirm solenoid 6.A is de-energized on every circuit. Lock out the test supply and the 24 VDC supply. Open the manual dumps and all captive ball valves.",
+   "setpoint": "",
+   "acceptance": "0 psi on every hydraulic gauge",
+   "record_on": ""
+  },
+  {
+   "section": "Shutdown",
+   "repeat_for": "Once",
+   "step": "Confirm every relief setting is locked, marked and recorded. Tag the skid \"Accumulators charged with nitrogen\", with the pressure.",
+   "setpoint": "",
+   "acceptance": "Tag fitted",
+   "record_on": ""
+  },
+  {
+   "section": "Shutdown",
+   "repeat_for": "Once",
+   "step": "Disconnect the test supply and cap all ports. Submit the QC Inspection.",
+   "setpoint": "",
+   "acceptance": "Inspection submitted",
+   "record_on": ""
+  }
+ ]
+}

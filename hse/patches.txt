@@ -53,3 +53,4 @@ hse.patches.change_orders_from_qc_units
 hse.patches.add_change_orders_desktop_icon
 hse.patches.controlled_tool_serial_from_instrument
 hse.patches.quality_manager_maintenance_logs
+hse.patches.shop_qc_accumulator_skid_template

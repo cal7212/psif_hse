@@ -12,12 +12,18 @@ from frappe.tests import UnitTestCase
 
 from hse.shop_qc.doctype.qc_inspection.qc_inspection import test_procedure_errors, tester_skills
 from hse.shop_qc.test_procedure import (
+	OWN_STEPS,
+	REPEATS,
 	STEP_KEYS,
 	TEXT_FIELDS,
+	blank_values,
 	build_steps,
 	built_in_template,
+	empty_repeats,
 	get_work_instruction,
 	is_outdated,
+	limits,
+	pct,
 	placeholders_in,
 	plan_steps,
 	select_template,
@@ -414,8 +420,177 @@ class UnitTestTestProcedure(UnitTestCase):
 		field = next(f for f in UNIT["fields"] if f["fieldname"] == "test_procedure_template_choice")
 		self.assertEqual(field["options"], "QC Test Procedure Template")
 
-	def test_only_power_units(self):
-		self.assertEqual(build_steps(D(product_type="Manifold", pump_motor_groups=[])), [])
+	def test_no_steps_without_a_template_that_fits(self):
+		with patch.object(frappe, "get_all", lambda *a, **k: [], create=True):
+			self.assertEqual(build_steps(D(product_type="Manifold", pump_motor_groups=[])), [])
+			# A power unit with no groups has nothing for the built-in steps to work from.
+			self.assertEqual(build_steps(D(product_type="Power Unit", pump_motor_groups=[])), [])
+
+	def test_own_steps_for_any_product(self):
+		template = _own(
+			("Setup", "Once", "Mount {{ model }}.", "", ""),
+			("Test", "Once", "Raise to {{ proof_pressure }}.", "{{ pct(proof_pressure, 44) }}", ""),
+		)
+		for product in ("Manifold", "Valve Stand", "Hose Assembly", "Component", "Other", "Power Unit"):
+			steps = build_steps(D(product_type=product, model="M-1", proof_test_psi=4500), template)
+			self.assertEqual([s["step"] for s in steps], ["Mount M-1.", "Raise to 4,500 psi."])
+			self.assertEqual([s["circuit"] for s in steps], ["Setup", "Test"])
+			self.assertEqual(steps[1]["setpoint"], "2,000 psi")
+
+	def test_own_steps_repeat_as_a_set(self):
+		"""Every step of the set for the first circuit, then every step for the second."""
+		template = _own(
+			("Proof", "Each Circuit", "Energize {{ circuit }}.", "", ""),
+			("Proof", "Each Circuit", "Vent {{ circuit }}.", "", ""),
+			("Charge", "Each Accumulator", "Charge {{ accumulator_no }}.", "{{ precharge }}", ""),
+		)
+		steps = build_steps(_skid(), template)
+		self.assertEqual(
+			[s["step"] for s in steps],
+			["Energize 1.", "Vent 1.", "Energize 2.", "Vent 2.", "Charge 1.", "Charge 2."],
+		)
+		self.assertEqual([s["setpoint"] for s in steps[-2:]], ["900 psi", "1,200 psi"])
+		self.assertEqual(steps[2]["circuit"], "Proof: Circuit 2")
+		# Any number of circuits; a step can be worded for the later ones only.
+		unit = _skid()
+		unit.accumulators += [D(pmg_tag=t, description="Accumulator", precharge_psi=900) for t in "345"]
+		later = _own(
+			("A", "Each Circuit", "{% if later_circuit %}Change to {{ circuit }}.{% endif %}", "", "")
+		)
+		self.assertEqual([s["step"] for s in build_steps(unit, later)], [f"Change to {c}." for c in "2345"])
+
+	def test_own_steps_for_hoses_and_proof_items(self):
+		unit = D(
+			product_type="Hose Assembly",
+			hoses=[
+				D(hose_tag="H1", test_pressure_psi=6000, hold_time_min=1),
+				D(hose_tag="H2", test_pressure_psi=8000),
+			],
+			proof_test_items=[D(description="Block", bom_item="3", p1_psi=4500)],
+		)
+		template = _own(
+			("Hoses", "Each Hose", "Test {{ hose }}.", "{{ test_pressure }}", ""),
+			("Items", "Each Proof Test Item", "Proof {{ item }}.", "{{ p1 }}", ""),
+		)
+		self.assertEqual(
+			[(s["step"], s["setpoint"]) for s in build_steps(unit, template)],
+			[("Test H1.", "6,000 psi"), ("Test H2.", "8,000 psi"), ("Proof Block (BOM 3).", "4,500 psi")],
+		)
+		self.assertEqual(
+			empty_repeats(D(product_type="Other"), template), ["Each Hose", "Each Proof Test Item"]
+		)
+
+	def test_blank_values_stop_a_procedure(self):
+		template = _own(
+			("Test", "Once", "Raise to {{ proof_pressure }}.", "{% if fluid %}{{ fluid }}{% endif %}", ""),
+			("Test", "Each Accumulator", "Check it.", "{{ rated }}", ""),
+		)
+		unit = _skid()
+		unit.proof_test_psi = 0
+		blank = blank_values(unit, template)
+		self.assertIn("proof test pressure", blank)
+		self.assertEqual(len([b for b in blank if b.endswith("accumulator rating")]), 2)
+		self.assertFalse([b for b in blank if "fluid" in b])  # the wording allows for a blank fluid
+		unit.proof_test_psi = 4500
+		for a in unit.accumulators:
+			a.rated_psi = 3500
+		self.assertEqual(blank_values(unit, template), [])
+
+	def test_pressure_helpers(self):
+		self.assertEqual(
+			[pct("4,500 psi", 44), pct("4,500 psi", 22), pct("3,300 psi", 109), pct("3,300 psi", 94)],
+			["2,000 psi", "1,000 psi", "3,600 psi", "3,100 psi"],  # the shop's supply skid procedure
+		)
+		self.assertEqual(pct("500 psi", 109), "550 psi")
+		self.assertEqual(pct("[relief setting]", 109), "[109% of relief setting]")
+		self.assertEqual(limits("3,300 psi", 3, 3), "3,201 to 3,399 psi")
+		self.assertEqual(limits("3,000 psi", 3, 0), "2,910 to 3,000 psi")
+		self.assertEqual(limits("1,001 psi", 3, 3), "971 to 1,031 psi")  # rounded inward
+		self.assertEqual((pct("", 44), limits("", 3, 3)), ("", ""))
+
+	def test_accumulator_skid_template(self):
+		data = json.loads((HERE / "test_procedure_accumulator_skid.json").read_text())
+		self.assertEqual(data["steps_from"], OWN_STEPS)
+		for r in data["steps"]:
+			values = set(REPEATS[r["repeat_for"]])
+			for field in TEXT_FIELDS:
+				self.assertFalse(placeholders_in(r[field]) - values, (r["step"], field))
+		unit = _skid()
+		for a in unit.accumulators:
+			a.rated_psi = 3500
+		self.assertEqual(
+			set(blank_values(unit, data)), {"drawing / revision", "fluid", "target cleanliness code"}
+		)
+		unit.update(drawing_rev="D-1 R0", fluid="MIL-PRF-83282", target_cleanliness="16/14/11")
+		steps = build_steps(unit, data)
+		text = [f"{s['circuit']}|{s['step']}|{s['setpoint']}|{s['acceptance']}" for s in steps]
+		self.assertFalse([t for t in text if "{" in t])
+		on = [i for i, t in enumerate(text) if "|Energize solenoid 6.A on circuit" in t and "Proof" in t]
+		off = [i for i, t in enumerate(text) if "de-energize solenoid 6.A" in t and "Proof" in t]
+		self.assertEqual(len(on), 2)
+		self.assertLess(off[0], on[1])  # circuit 1 is vented before circuit 2 is energized
+		low = [t for t in text if "below its final setting" in t]
+		self.assertEqual(len(low), 2)  # every circuit's relief valve
+		self.assertIn("3,100 psi, then 3,300 psi", low[0])
+		wi = get_work_instruction(D(steps_from=OWN_STEPS, steps=[D(r) for r in data["steps"]]))
+		self.assertEqual(wi[0]["section"], "Setup")
+		self.assertIn("[44% of proof test pressure]", [s["setpoint"] for sec in wi for s in sec["steps"]])
+
+	def test_repeat_for_options(self):
+		field = next(f for f in TEMPLATE_STEP["fields"] if f["fieldname"] == "repeat_for")
+		self.assertEqual(field["options"].split("\n")[1:], list(REPEATS))
+		types = next(f for f in UNIT["fields"] if f["fieldname"] == "product_type")["options"]
+		self.assertEqual(
+			next(f for f in TEMPLATE["fields"] if f["fieldname"] == "product_type")["options"], types
+		)
+
+	def test_group_templates_are_not_used_without_groups(self):
+		templates = [
+			D(name="HPU Test", shop="HPU", model_prefix="", steps_from="Pump / Motor Groups"),
+			D(name="Skid", shop="", model_prefix="AHH-56226", steps_from=OWN_STEPS),
+		]
+		doc = lambda doctype, name: D(name=name, revision="1", steps_from=OWN_STEPS, steps=[])  # noqa: E731
+		with (
+			patch.object(frappe, "get_all", lambda *a, **k: templates, create=True),
+			patch.object(frappe, "get_cached_doc", doc, create=True),
+		):
+			unit = _skid()
+			self.assertEqual(select_template(unit)["name"], "Skid")
+			unit.model = "AHH-1"
+			self.assertIsNone(select_template(unit))
+			hpu = make_unit()
+			hpu.shop, hpu.model = "HPU", "HUH-1"
+			self.assertEqual(select_template(hpu)["name"], "HPU Test")
+
+
+def _own(*rows) -> dict:
+	fields = ("section", "repeat_for", "step", "setpoint", "acceptance")
+	return {
+		"name": "Own",
+		"revision": "A",
+		"steps_from": OWN_STEPS,
+		"steps": [dict(zip(fields, r, strict=True)) for r in rows],
+	}
+
+
+def _skid():
+	return D(
+		product_type="Power Unit",
+		shop="HPU",
+		model="AHH-56226-0010",
+		relief_setting_psi=3300,
+		max_operating_psi=3000,
+		proof_test_psi=4500,
+		setting_tolerance_psi=0,
+		circuit_devices=[
+			D(pmg_tag="1", description="Relief valve"),
+			D(pmg_tag="2", description="Relief valve"),
+		],
+		accumulators=[
+			D(pmg_tag="1", description="Accumulator", precharge_psi=900),
+			D(pmg_tag="2", description="Accumulator", precharge_psi=1200),
+		],
+	)
 
 
 def _without_stop():
