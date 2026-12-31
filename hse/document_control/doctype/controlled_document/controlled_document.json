@@ -297,6 +297,11 @@
  "links": [
   {
    "group": "Revisions",
+   "link_doctype": "SOP",
+   "link_fieldname": "document_number"
+  },
+  {
+   "group": "Revisions",
    "link_doctype": "Document Revision",
    "link_fieldname": "document_number"
   },
@@ -306,7 +311,7 @@
    "link_fieldname": "document_number"
   }
  ],
- "modified": "2026-12-18 12:00:00.000000",
+ "modified": "2026-12-31 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Document Control",
  "name": "Controlled Document",

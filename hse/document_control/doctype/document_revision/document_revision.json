@@ -10,6 +10,7 @@
   "previous_revision",
   "column_break_a",
   "effective_date",
+  "sop",
   "file_location",
   "section_change",
   "change_summary",
@@ -59,6 +60,15 @@
    "default": "Today",
    "in_list_view": 1,
    "description": "Becomes the current revision on the register on this date."
+  },
+  {
+   "fieldname": "sop",
+   "fieldtype": "Link",
+   "label": "SOP",
+   "options": "SOP",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "Filled in when the SOP is approved in IMS."
   },
   {
    "fieldname": "file_location",
@@ -149,7 +159,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-18 12:00:00.000000",
+ "modified": "2026-12-31 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Document Control",
  "name": "Document Revision",

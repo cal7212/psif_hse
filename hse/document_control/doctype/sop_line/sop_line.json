@@ -1,0 +1,70 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 11:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "line_type",
+  "number",
+  "heading",
+  "text",
+  "details"
+ ],
+ "fields": [
+  {
+   "fieldname": "line_type",
+   "fieldtype": "Select",
+   "label": "Type",
+   "options": "Item\nStep\nSub-step\nBullet\nParagraph\nReview Note",
+   "default": "Step",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Item: 4.1. Step: 1., 2. under an Item. Sub-step: A., B. under a Step. Review Note: prints highlighted on drafts, and must be removed before approval."
+  },
+  {
+   "fieldname": "number",
+   "fieldtype": "Data",
+   "label": "Section",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "no_copy": 1,
+   "description": "Set when the SOP is saved. Use it for cross-references, e.g. Section 4.1.2."
+  },
+  {
+   "fieldname": "heading",
+   "fieldtype": "Data",
+   "label": "Heading / Term",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Role, term defined, document number or step title."
+  },
+  {
+   "fieldname": "text",
+   "fieldtype": "Small Text",
+   "label": "Text",
+   "in_list_view": 1,
+   "columns": 5
+  },
+  {
+   "fieldname": "details",
+   "fieldtype": "Text Editor",
+   "label": "Table or Picture",
+   "description": "Printed under the text."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-31 11:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Document Control",
+ "name": "SOP Line",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}
