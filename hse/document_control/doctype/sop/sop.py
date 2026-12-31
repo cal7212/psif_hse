@@ -458,6 +458,7 @@ def make_new_revision(source_name: str, target_doc: str | dict | None = None) ->
 	if source.workflow_state != ISSUED:
 		frappe.throw(_("Start a new revision from the issued SOP."))
 	doc = frappe.copy_doc(source, ignore_no_copy=False)
+	doc.docstatus = 0  # copy_doc keeps the source's docstatus while tests run
 	doc.workflow_state = DRAFT
 	doc.revision = next_revision(source.revision)
 	doc.author = frappe.session.user

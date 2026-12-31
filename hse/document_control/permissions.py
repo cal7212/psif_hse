@@ -17,6 +17,7 @@ AUTHOR_ROLES = {
 	"HR Manager",
 	"Training Coordinator",
 	"Production Manager",
+	"Manufacturing Manager",  # same rights as Production Manager (see shop_qc/roles.py)
 	"Operations Manager",
 	"Projects Manager",
 	"Design Team",
