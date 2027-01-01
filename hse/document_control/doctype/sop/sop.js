@@ -45,7 +45,7 @@ frappe.ui.form.on("SOP", {
 		if (doc.content) {
 			hse.sop_word.style(frm.fields_dict.content.$wrapper);
 			if (hse.sop_word.can_load() && doc.docstatus === 1) {
-				frm.add_custom_button(__("Load Word File Again"), () => hse.sop_word.start());
+				frm.add_custom_button(__("Load Word File Again"), () => hse.sop_word.start(frm));
 			}
 		}
 		// Writing in IMS is offered only while the SOP Approval workflow is turned on

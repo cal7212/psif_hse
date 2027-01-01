@@ -95,17 +95,21 @@ PICTURE = (
 )
 
 
+def heading_style(i) -> str:
+	caps = "<w:caps/>" if i == 1 else ""
+	number = '<w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>'
+	name = f'<w:name w:val="heading {i}"/>'
+	return f'<w:style w:type="paragraph" w:styleId="H{i}">{name}{number}<w:rPr>{caps}</w:rPr></w:style>'
+
+
+def level(i, fmt, text) -> str:
+	style = f'<w:start w:val="1"/><w:numFmt w:val="{fmt}"/><w:pStyle w:val="H{i + 1}"/>'
+	return f'<w:lvl w:ilvl="{i}">{style}<w:lvlText w:val="{text}"/></w:lvl>'
+
+
 def word_file(body, comments="", comments_extended="") -> bytes:
-	headings = "".join(
-		f'<w:style w:type="paragraph" w:styleId="H{i}"><w:name w:val="heading {i}"/><w:pPr><w:numPr>'
-		f'<w:numId w:val="1"/></w:numPr></w:pPr><w:rPr>{"<w:caps/>" if i == 1 else ""}</w:rPr></w:style>'
-		for i in range(1, 5)
-	)
-	levels = "".join(
-		f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/><w:pStyle w:val="H{i + 1}"/>'
-		f'<w:lvlText w:val="{text}"/></w:lvl>'
-		for i, (fmt, text) in enumerate(LEVELS)
-	)
+	headings = "".join(heading_style(i) for i in range(1, 5))
+	levels = "".join(level(i, fmt, text) for i, (fmt, text) in enumerate(LEVELS))
 	files = {
 		"word/document.xml": f"<w:document {NS}><w:body>{body}<w:sectPr/></w:body></w:document>",
 		"word/styles.xml": f'<w:styles {NS}><w:style w:type="paragraph" w:default="1" w:styleId="N">'

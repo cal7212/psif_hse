@@ -14,7 +14,8 @@ Object.assign(hse.sop_word, {
 		return ["Quality Manager", "System Manager"].some((role) => frappe.user.has_role(role));
 	},
 
-	start() {
+	// frm: the form it was started from, if any
+	start(frm) {
 		if (!this.can_load()) {
 			frappe.msgprint(
 				__("SOPs are written in Word. The Quality Manager loads the approved Word file.")
@@ -32,11 +33,11 @@ Object.assign(hse.sop_word, {
 			allow_toggle_private: false,
 			restrictions: { allowed_file_types: [".docx"] },
 			// the first argument is only for a saved File
-			on_success: (_file, response) => this.preview(response.message),
+			on_success: (_file, response) => this.preview(response.message, frm),
 		});
 	},
 
-	preview(data) {
+	preview(data, frm) {
 		const stopped = data.problems.length > 0;
 		const release = data.action === "release";
 		const dialog = new frappe.ui.Dialog({
@@ -84,7 +85,7 @@ Object.assign(hse.sop_word, {
 			primary_action: (values) => {
 				if (stopped) {
 					dialog.hide();
-					this.start();
+					this.start(frm);
 					return;
 				}
 				frappe
@@ -103,7 +104,7 @@ Object.assign(hse.sop_word, {
 					.then(({ message }) => {
 						if (!message) return;
 						dialog.hide();
-						this.done(message);
+						this.done(message, frm);
 					});
 			},
 		});
@@ -116,7 +117,7 @@ Object.assign(hse.sop_word, {
 		dialog.show();
 	},
 
-	done(result) {
+	done(result, frm) {
 		const release = result.action === "release";
 		frappe.show_alert(
 			{
@@ -127,11 +128,14 @@ Object.assign(hse.sop_word, {
 			},
 			10
 		);
-		// the record may be open already, from before this load
+		if (frm?.doc.name === result.name) {
+			frm.reload_doc();
+			return;
+		}
+		// fetch them fresh: they may have been opened before this load
+		frappe.model.clear_doc("SOP", result.sop);
 		frappe.model.clear_doc(result.doctype, result.name);
-		frappe.set_route("Form", result.doctype, result.name).then(() => {
-			if (cur_frm?.doc.name === result.name) cur_frm.reload_doc();
-		});
+		frappe.set_route("Form", result.doctype, result.name);
 	},
 
 	summary(data) {

@@ -14,7 +14,7 @@ frappe.ui.form.on("Controlled Document", {
 		}
 		if (doc.status !== "Obsolete" && doc.origin === "Internal") {
 			if (hse.sop_word.can_load()) {
-				frm.add_custom_button(__("Load SOP from Word"), () => hse.sop_word.start());
+				frm.add_custom_button(__("Load SOP from Word"), () => hse.sop_word.start(frm));
 			}
 			// offered only while the SOP Approval workflow is turned on
 			if (frappe.model.can_create("SOP") && frappe.workflow.get_state_fieldname("SOP")) {
