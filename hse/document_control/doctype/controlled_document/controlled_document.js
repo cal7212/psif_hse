@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Calvin Johnston and contributors
 // For license information, please see license.txt
 
+/* global hse */
+
 frappe.ui.form.on("Controlled Document", {
 	refresh(frm) {
 		if (frm.is_new()) return;
@@ -10,12 +12,14 @@ frappe.ui.form.on("Controlled Document", {
 				frappe.new_doc("Document Revision", { document_number: doc.name })
 			);
 		}
-		if (
-			doc.status !== "Obsolete" &&
-			doc.origin === "Internal" &&
-			frappe.model.can_create("SOP")
-		) {
-			frm.add_custom_button(__("Write SOP"), () => write_sop(doc.name));
+		if (doc.status !== "Obsolete" && doc.origin === "Internal") {
+			if (hse.sop_word.can_load()) {
+				frm.add_custom_button(__("Load SOP from Word"), () => hse.sop_word.start());
+			}
+			// offered only while the SOP Approval workflow is turned on
+			if (frappe.model.can_create("SOP") && frappe.workflow.get_state_fieldname("SOP")) {
+				frm.add_custom_button(__("Write SOP"), () => write_sop(doc.name));
+			}
 		}
 		const can_review =
 			doc.status === "Issued" &&

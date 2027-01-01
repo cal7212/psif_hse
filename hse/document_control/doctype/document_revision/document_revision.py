@@ -107,13 +107,15 @@ class DocumentRevision(Document):
 		sop = frappe.db.get_value(
 			"SOP",
 			self.sop,
-			["docstatus", "document_number", "revision", "reviewer", "approver"],
+			["docstatus", "document_number", "revision", "reviewer", "approver", "source_file"],
 			as_dict=True,
 		)
 		if not sop or sop.docstatus != 1:
 			frappe.throw(_("{0} is not approved.").format(frappe.bold(self.sop)))
 		self.document_number, self.revision = sop.document_number, sop.revision
-		self.reviewed_by, self.approved_by = sop.reviewer, sop.approver
+		self.approved_by = sop.approver
+		if not sop.source_file:  # a Word file does not name the reviewer, so it can be entered here
+			self.reviewed_by = sop.reviewer
 
 	def on_trash(self):
 		if self.sop and self.docstatus == 0 and not self.flags.sop_withdrawn:

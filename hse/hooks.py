@@ -304,6 +304,9 @@ doctype_js = {
 	# HSE work permits: Close Permit and the expired-permit warning (hse/hse/permits.py).
 	"Confined Space Permit": "public/js/hse_permits.js",
 	"Energized Electrical Work Permit": "public/js/hse_permits.js",
+	# Load an approved SOP from its Word file (hse/document_control/sop_import.py).
+	"SOP": "public/js/sop_word.js",
+	"Controlled Document": "public/js/sop_word.js",
 }
 
 doctype_list_js = {
@@ -318,6 +321,7 @@ doctype_list_js = {
 	"Material Request": ["public/js/shop_supplies.js", "public/js/shop_supplies_lists.js"],
 	"Confined Space Permit": "public/js/hse_permits.js",
 	"Energized Electrical Work Permit": "public/js/hse_permits.js",
+	"SOP": "public/js/sop_word.js",
 }
 
 doc_events = {

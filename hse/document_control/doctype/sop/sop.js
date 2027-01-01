@@ -1,6 +1,8 @@
 // Copyright (c) 2026, Calvin Johnston and contributors
 // For license information, please see license.txt
 
+/* global hse */
+
 const SOP_PATH = "hse.document_control.doctype.sop.sop";
 const SOP_LINE_TABLES = [
 	"sop_roles",
@@ -40,7 +42,15 @@ frappe.ui.form.on("SOP", {
 				)
 			);
 		}
-		if (doc.workflow_state === "Issued" && frappe.model.can_create("SOP")) {
+		if (doc.content) {
+			hse.sop_word.style(frm.fields_dict.content.$wrapper);
+			if (hse.sop_word.can_load() && doc.docstatus === 1) {
+				frm.add_custom_button(__("Load Word File Again"), () => hse.sop_word.start());
+			}
+		}
+		// Writing in IMS is offered only while the SOP Approval workflow is turned on
+		const writing = frappe.workflow.get_state_fieldname("SOP");
+		if (writing && doc.workflow_state === "Issued" && frappe.model.can_create("SOP")) {
 			frm.add_custom_button(__("New Revision"), () =>
 				frappe.model.open_mapped_doc({ method: `${SOP_PATH}.make_new_revision`, frm })
 			);

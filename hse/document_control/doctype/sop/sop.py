@@ -1,20 +1,25 @@
 # Copyright (c) 2026, Calvin Johnston and contributors
 # For license information, please see license.txt
-"""An SOP or policy written in IMS, one record per revision (QM-005).
+"""An SOP or policy in IMS, one record per revision (QM-005).
 
-Draft → In Review → Pending Approval → Approved → Issued → Superseded
+SOPs are written in Word and approved outside IMS. Loading the approved Word file (sop_import.py)
+records it here: Approved → Issued → Superseded. The approved Word or PDF file is the official copy;
+this record is for reading, searching and printing.
 
-- The author sends it for review, the named reviewer completes the review, and the named approver
-  (Document Approver role: Management or an authorized designee, QM-005 §4.2) approves it. Either
-  can return it with a reason, and the author can recall it. The content is locked outside Draft.
-- Approval submits the SOP and drafts its Document Revision, where the document controller sets the
-  retraining (TRN-700 §4.5) and submits. The register then makes it current on its effective date:
-  this revision becomes Issued and the one before it Superseded (see register.py).
+- Loading drafts its Document Revision, where the document controller sets the retraining (TRN-700
+  §4.5) and submits. The register then makes it current on its effective date: this revision becomes
+  Issued and the one before it Superseded (see register.py).
+- SOPs can also be written and approved in IMS, but only while the SOP Approval workflow is turned on
+  (it is off: one approval path). Draft → In Review → Pending Approval → Approved. The author sends it
+  for review, the named reviewer completes the review, and the named approver (Document Approver role:
+  Management or an authorized designee, QM-005 §4.2) approves it. Either can return it with a reason,
+  and the author can recall it. The content is locked outside Draft.
 """
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.model.workflow import get_workflow_name
 from frappe.utils import cint, cstr, getdate, now_datetime, strip_html, today
 
 from hse.document_control.sop_format import LINE_SECTIONS, REVIEW_NOTE, number_lines
@@ -90,7 +95,20 @@ class SOP(Document):
 	def autoname(self):
 		self.name = f"{self.document_number}-R{cstr(self.revision).strip()}"
 
+	@property
+	def is_loaded(self) -> bool:
+		"""Loaded from its approved Word file, not written in IMS."""
+		return bool(self.content)
+
 	def before_insert(self):
+		if self.flags.from_word:
+			self.workflow_state = APPROVED
+			return
+		if not get_workflow_name("SOP"):
+			frappe.throw(
+				_("SOPs are written in Word. Load the approved Word file from the SOP list."),
+				title=_("Load from Word"),
+			)
 		self.workflow_state = DRAFT
 		self.return_reason = self.sent_on = self.reviewed_on = self.approved_on = None
 		self.author = self.author or frappe.session.user
@@ -98,6 +116,10 @@ class SOP(Document):
 	def validate(self):
 		self.revision = cstr(self.revision).strip()
 		self.department = self.department or department_for(self.document_number)
+		if self.flags.from_word:
+			return  # its text and approval are as in the Word file, and Frappe locks a submitted record
+		self.content = None  # only a Word file sets it
+		self.set_names()
 		self.validate_editor()
 		self.validate_document()
 		self.validate_people()
@@ -111,6 +133,13 @@ class SOP(Document):
 			self.after_step(before.workflow_state if before else None)
 
 	# --- rules ---------------------------------------------------------------
+
+	def set_names(self):
+		"""These fields are only fetched when empty, so a loaded SOP keeps the names in its Word file."""
+		self.document_title = frappe.db.get_value("Controlled Document", self.document_number, "title")
+		for field in ("author", "reviewer", "approver"):
+			user = self.get(field)
+			self.set(f"{field}_name", user and frappe.db.get_value("User", user, "full_name"))
 
 	def validate_editor(self):
 		"""Content changes only in Draft, and only by the author or the document controller."""
@@ -264,6 +293,8 @@ class SOP(Document):
 	# --- approval ------------------------------------------------------------
 
 	def before_submit(self):
+		if self.flags.from_word:
+			return
 		before = self.get_doc_before_save()
 		if not before or before.workflow_state != PENDING_APPROVAL or self.workflow_state != APPROVED:
 			frappe.throw(_("An SOP is approved through its workflow, after its review."))
@@ -278,37 +309,44 @@ class SOP(Document):
 			self.effective_date = today()
 
 	def on_submit(self):
-		self.make_document_revision()
+		if not self.flags.from_word:  # sop_import makes it when the revision is not on the register yet
+			self.make_document_revision()
 
-	def make_document_revision(self):
+	def make_document_revision(self) -> Document:
+		"""The draft Document Revision that issues this SOP, or the one already started for it."""
 		from hse.document_control.doctype.document_revision.document_revision import get_courses
 		from hse.document_control.register import role_users
 
-		revision = frappe.get_doc(
+		key = {"document_number": self.document_number, "revision": self.revision}
+		started = frappe.db.get_value("Document Revision", {**key, "docstatus": 0})
+		revision = (
+			frappe.get_doc("Document Revision", started) if started else frappe.new_doc("Document Revision")
+		)
+		revision.update(
 			{
-				"doctype": "Document Revision",
-				"document_number": self.document_number,
-				"revision": self.revision,
+				**key,
 				"effective_date": self.effective_date,
 				"change_summary": self.change_summary,
-				"file_location": f"IMS: SOP {self.name}",
+				"file_location": self.official_copy or f"IMS: SOP {self.name}",
 				"sop": self.name,
-				"reviewed_by": self.reviewer,
+				"reviewed_by": self.reviewer or revision.reviewed_by,
 				"approved_by": self.approver,
 				"approval_date": getdate(self.approved_on),
-				"courses": get_courses(self.document_number),
 			}
 		)
+		if not started:
+			revision.set("courses", get_courses(self.document_number))
 		revision.flags.ignore_permissions = True
-		revision.insert()
+		revision.save()
 		assign(
-			role_users(CONTROLLER_ROLE),
+			[frappe.session.user] if self.is_loaded else role_users(CONTROLLER_ROLE),
 			"Document Revision",
 			revision.name,
 			_("{0} Rev {1} is approved. Set the retraining for each course and submit to issue it.").format(
 				self.document_number, self.revision
 			),
 		)
+		return revision
 
 	def before_cancel(self):
 		state = frappe.db.get_value("SOP", self.name, "workflow_state")
