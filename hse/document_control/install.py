@@ -2,6 +2,9 @@
 # For license information, please see license.txt
 """The Document Approver role and the SOP Approval workflow (QM-005 §4.2).
 
+SOPs are written in Word and approved outside IMS, so the workflow is created turned off. It can be
+turned on in the desk (Workflow, SOP Approval, Is Active) to write and approve SOPs in IMS.
+
 The workflow is created once and then left alone, so changes made in the desk are kept. The rules
 that matter (who acts at each step, three different people, content locked once sent for review)
 are in the SOP controller and hold whatever the desk workflow says.
@@ -64,7 +67,7 @@ def make_role():
 		)
 
 
-def make_workflow():
+def make_workflow(active: int = 0):
 	if frappe.db.exists("Workflow", WORKFLOW) or not frappe.db.exists("DocType", "SOP"):
 		return
 	for state, _docstatus, _role, style in STATES:
@@ -83,7 +86,7 @@ def make_workflow():
 			"workflow_name": WORKFLOW,
 			"document_type": "SOP",
 			"workflow_state_field": "workflow_state",
-			"is_active": 1,
+			"is_active": active,
 			"send_email_alert": 0,  # the SOP gives the next person a ToDo instead
 			"states": [
 				{"state": state, "doc_status": str(docstatus), "allow_edit": role}

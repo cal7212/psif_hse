@@ -28,37 +28,54 @@ courses trained on the document with their retraining (TRN-700).
   can't be cancelled until the later one is.
 - A revision number can't be recorded twice for the same document.
 
-## SOPs written in IMS
+## SOPs loaded from Word
 
-An **SOP** holds one revision of a procedure or policy in the PSIF SOP/Policy Template layout: purpose,
-Scope, Roles and Responsibilities, Definitions, Instructions, References, Records and appendices. Lines
-are typed as Item (4.1), Step (1.), Sub-step (A.), Bullet, Paragraph or Review Note and numbered on save.
-The **PSIF SOP** print format matches the released SOPs. Unapproved, withdrawn and superseded copies are
-marked on every page.
+SOPs are written in Word and approved outside IMS. The approved Word or PDF file stays the official copy.
+An **SOP** record holds the text of one revision, for reading, searching and printing with the
+**PSIF SOP** print format. Prints say they are a copy. The Word file is not kept in IMS; pictures the
+text needs are, as private files.
 
-The **SOP Approval** workflow (QM-005 §4.2; `install.py`):
+**Load from Word** on the SOP list or the Controlled Document (Quality Manager, System Manager):
+
+1. Choose the approved .docx file (`sop_import.upload`).
+2. Check the preview against the approval email: number, title, Revision Table and the whole text. Confirm
+   the approver's IMS user, the effective date (the approval date by default) and the location of the
+   official copy.
+3. Load (`sop_import.load`). What happens depends on the register:
+
+| The revision is | Result |
+| --- | --- |
+| New | SOP **Approved**, and a draft Document Revision with the approver and date from the Word file. Set the retraining and submit it: the SOP becomes **Issued** and the one before it **Superseded**. |
+| Already current | SOP **Issued**. Only the text is added. |
+| Approved, not yet effective | SOP **Approved**, and Issued on the effective date. |
+| Loaded before | Its text and details are replaced. This is how to correct one. |
+
+The file is refused, with the reason, when it has tracked changes, its newest revision has no approver or
+date, the document is not on the register or is obsolete, the revision is older than the current one, or it
+has something that can't be read (text box, chart, equation, footnote). Unresolved comments, review notes,
+a title that differs from the register and text that looks like a password are warnings.
+
+`word_reader.py` works out the numbers Word prints from the file's own numbering, so any set of sections
+is kept. It compares what it read with the file's text and refuses the file if anything is missing.
+
+Cancel an Approved SOP to withdraw it; that deletes its draft Document Revision. Employees see issued SOPs
+only (`permissions.py`).
+
+### Writing SOPs in IMS (turned off)
+
+The **SOP Approval** workflow (QM-005 §4.2; `install.py`) is turned off, so there is one approval path.
+While it is off, SOPs can only be loaded from Word. Turning it on (Workflow, SOP Approval, Is Active)
+brings back Write SOP and this path:
 
 | Status | Who acts | Actions |
 | --- | --- | --- |
 | Draft | Author | Send for Review |
 | In Review | Reviewer | Review Complete, Return to Author (with a reason) |
-| Pending Approval | Approver | Approve, Return to Author (with a reason) |
+| Pending Approval | Approver (**Document Approver** role) | Approve, Return to Author (with a reason) |
 | Approved | Quality Manager | Submit the Document Revision made for it, or Withdraw |
-| Issued, Superseded | | Set by the register |
 
-- The author can Recall an SOP until it is approved. Content is locked outside Draft.
-- Author, reviewer and approver are three different people. The approver needs the **Document Approver**
-  role: Management or an authorized designee. Give it to them after the first migrate.
-- Review notes must be resolved before the review can be completed.
-- Approval drafts the Document Revision, with the approval copied from the SOP. The document controller
-  sets the retraining and submits it. On its effective date the SOP becomes Issued and the one before it
-  Superseded. Cancelling the Document Revision reverses both.
-- Employees see issued SOPs, and any they are writing, reviewing or approving (`permissions.py`).
-- These rules are in the SOP controller, so editing the desk workflow does not get around them. The
-  workflow is created once; a migrate does not overwrite changes made in the desk.
-
-Start one with **Write SOP** on the Controlled Document. It opens the SOP in progress, or copies the
-issued one into the next revision.
+Author, reviewer and approver are three different people, and content is locked outside Draft. These rules are
+in the SOP controller, so editing the desk workflow does not get around them.
 
 ## Periodic review (QM-005 §4.8)
 

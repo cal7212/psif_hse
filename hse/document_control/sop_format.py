@@ -86,7 +86,9 @@ def get_sop_print_data(doc) -> dict:
 		"footer_rev": f"Rev: {doc.revision} {month_year(doc.effective_date) if approved else _('DRAFT')}",
 		"notice": status_notice(doc),
 		"revisions": revision_rows(doc),
-		"sections": [s for s in (section_data(doc, *s) for s in SECTIONS) if s],
+		"content": doc.content or "",  # loaded from Word, with its own sections and numbers
+		"official_copy": doc.official_copy or "",
+		"sections": [] if doc.content else [s for s in (section_data(doc, *s) for s in SECTIONS) if s],
 		"appendices": [
 			{"label": letter(row.idx), "title": row.title, "content": row.content, "image": row.image}
 			for row in doc.appendices

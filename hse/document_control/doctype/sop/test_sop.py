@@ -9,7 +9,7 @@ from frappe.utils import add_days, getdate, today
 from hse.document_control import register
 from hse.document_control.doctype.controlled_document.test_controlled_document import make_document
 from hse.document_control.doctype.sop.sop import make_new_revision, record_return_reason
-from hse.document_control.install import make_role, make_workflow
+from hse.document_control.install import WORKFLOW, make_role, make_workflow
 from hse.document_control.sop_format import get_sop_print_data, letter
 
 AUTHOR, REVIEWER, APPROVER = "sop.author@example.com", "sop.reviewer@example.com", "sop.approver@example.com"
@@ -33,6 +33,23 @@ def make_user(email, *roles):
 	frappe.get_doc("User", email).add_roles(*roles)
 
 
+def make_reader():
+	"""An employee. ERPNext only keeps the Employee role on users linked to an Employee."""
+	make_user(READER)
+	if "Employee" not in frappe.get_roles(READER):
+		role = {"doctype": "Has Role", "parent": READER, "parenttype": "User", "parentfield": "roles"}
+		frappe.get_doc({**role, "role": "Employee"}).db_insert()
+		frappe.clear_cache(user=READER)
+
+
+def set_workflow(active):
+	"""The workflow is off by default: SOPs are loaded from Word. These tests write them in IMS."""
+	make_workflow()
+	workflow = frappe.get_doc("Workflow", WORKFLOW)
+	workflow.is_active = active
+	workflow.save(ignore_permissions=True)
+
+
 def line(line_type, heading=None, text=None):
 	return {"line_type": line_type, "heading": heading, "text": text}
 
@@ -42,17 +59,18 @@ class IntegrationTestSOP(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		make_role()
-		make_workflow()
+		set_workflow(1)
 		make_user(AUTHOR, "Production Manager")
 		make_user(REVIEWER, "Maintenance User")  # no role that writes SOPs: gets access when named reviewer
 		make_user(APPROVER, "Document Approver")
 		make_user(CONTROLLER, "Quality Manager")
-		make_user(READER)
-		# ERPNext only keeps the Employee role on users linked to an Employee
-		if "Employee" not in frappe.get_roles(READER):
-			role = {"doctype": "Has Role", "parent": READER, "parenttype": "User", "parentfield": "roles"}
-			frappe.get_doc({**role, "role": "Employee"}).db_insert()
-			frappe.clear_cache(user=READER)
+		make_reader()
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.set_user("Administrator")
+		set_workflow(0)
+		super().tearDownClass()
 
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -131,7 +149,8 @@ class IntegrationTestSOP(IntegrationTestCase):
 		self.assertRaises(frappe.ValidationError, sop.save)
 
 	def test_review_approve_issue(self):
-		sop = self.make_sop("QM-9802")
+		sop = self.make_sop("QM-9802", content="<p>Not from Word</p>")
+		self.assertFalse(sop.content)  # would skip the review
 		self.assertEqual(frappe.db.get_value("Controlled Document", "QM-9802", "status"), "Draft")
 		self.act(sop, AUTHOR, "Send for Review")
 		self.assertEqual(frappe.db.get_value("Controlled Document", "QM-9802", "status"), "In Review")
